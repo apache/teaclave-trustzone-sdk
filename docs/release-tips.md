@@ -54,7 +54,7 @@ found afterwards needs a new vote. When moving to a new OP-TEE release:
 2. Regenerate both crates:
 
    ```bash
-   cargo run --manifest-path xtask/Cargo.toml -- generate-bindings all \
+   cargo xtask generate-bindings all \
      --ta-dev-kit-dir /path/to/ta_dev_kit \
      --optee-client-dir /path/to/optee_client/export
    ```
