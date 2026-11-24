@@ -73,7 +73,21 @@ drop removed ones, and make sure the names still match. The `TA_PROP_STR_*`
 macros in `user_ta_header.h` are already taken from `optee-utee-sys`.
 
 Once the bindings and the property list are settled, commit them together with
-the version bump and cut the release candidate.
+the version bump and cut the release candidate. The SDK version is repeated in
+the workspace manifests; `version bump` updates them and refreshes the tracked
+example lockfiles with `cargo metadata`:
+
+```bash
+cargo xtask version bump 0.11.0 --optee 4.12.0 --dry-run  # preview
+cargo xtask version bump 0.11.0 --optee 4.12.0            # writes the files
+cargo xtask version show                                  # shows the current versions
+```
+
+`version bump` always updates both versions. For a one-sided change, edit the
+file directly instead.
+
+The `cargo metadata` refresh may also pick up pre-existing lockfile drift;
+review the lockfile diff before committing.
 
 ### Publish on `crates.io`
 
