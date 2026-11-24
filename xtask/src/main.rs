@@ -17,10 +17,13 @@
 
 //! Repository maintenance tasks.
 //!
+//! Run these from the repository root; `.cargo/config.toml` defines the
+//! `cargo xtask` alias.
+//!
 //! ```text
-//! cargo run --manifest-path xtask/Cargo.toml -- generate-bindings all
-//! cargo run --manifest-path xtask/Cargo.toml -- generate-bindings utee
-//! cargo run --manifest-path xtask/Cargo.toml -- generate-bindings teec
+//! cargo xtask generate-bindings all
+//! cargo xtask generate-bindings utee
+//! cargo xtask generate-bindings teec
 //! ```
 
 mod generate_bindings;

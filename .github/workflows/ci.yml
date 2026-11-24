@@ -82,7 +82,7 @@ jobs:
           export OPTEE_DIR="$HOME"
           source environment
 
-          cargo run --manifest-path xtask/Cargo.toml -- generate-bindings all
+          cargo xtask generate-bindings all
 
       - name: Fail if the committed bindings are stale
         run: |
