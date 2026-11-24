@@ -23,7 +23,7 @@ mod verify;
 
 use std::error::Error;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::{LICENSE_HEADER, TARGET};
 use generate::generate;
@@ -43,9 +43,7 @@ pub(super) struct UteeArgs {
 }
 
 pub(super) fn run(args: UteeArgs) -> Result<(), Box<dyn Error>> {
-    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or("xtask has no parent directory")?;
+    let repo_root = crate::repo::root();
 
     let version = fs::read_to_string(repo_root.join("optee-version.txt"))?;
     let version = version.trim();

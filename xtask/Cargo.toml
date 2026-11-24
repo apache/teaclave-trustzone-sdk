@@ -24,3 +24,5 @@ publish = false
 [dependencies]
 bindgen = "0.72.1"
 clap = { version = "4.6", features = ["derive", "env"] }
+semver = "1.0.28"
+toml_edit = "0.25.20"

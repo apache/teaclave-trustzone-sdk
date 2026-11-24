@@ -24,9 +24,13 @@
 //! cargo xtask generate-bindings all
 //! cargo xtask generate-bindings utee
 //! cargo xtask generate-bindings teec
+//! cargo xtask version show
+//! cargo xtask version bump 0.11.0 --optee 4.12.0
 //! ```
 
 mod generate_bindings;
+mod repo;
+mod version;
 
 use std::error::Error;
 
@@ -43,11 +47,14 @@ struct Cli {
 enum Command {
     /// Regenerate the committed bindings of the `*-sys` crates.
     GenerateBindings(generate_bindings::Args),
+    /// Show or update the repository's version numbers.
+    Version(version::Args),
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     match cli.command {
         Command::GenerateBindings(args) => generate_bindings::run(args),
+        Command::Version(args) => version::run(args),
     }
 }
