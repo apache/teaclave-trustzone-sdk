@@ -25,10 +25,16 @@ repository.workspace = true
 edition = "2018"
 publish = false
 
+[features]
+# Export getrandom's `__getrandom_v03_custom` symbol, backed by OP-TEE's RNG.
+# Enable this when the TA uses getrandom's custom backend.
+getrandom-backend = ["dep:getrandom"]
+
 [dependencies]
 optee-utee.workspace = true
 rustls = { workspace = true, default-features = false, features = ["std"] }
 rustls-rustcrypto = { workspace = true }
-# rustls-rustcrypto still uses rand_core 0.6/OsRng, which is backed by
-# getrandom 0.2.
-getrandom = { version = "0.2.17", default-features = false }
+# rustls-rustcrypto generates randomness through getrandom. OP-TEE has no
+# built-in getrandom backend, so the getrandom-backend feature exports the
+# custom backend entry point backed by OP-TEE's RNG.
+getrandom = { version = "0.4.3", default-features = false, optional = true }

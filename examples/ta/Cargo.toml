@@ -72,7 +72,6 @@ cfg_block = "0.2.0"
 rustls = { version = "0.23.46", default-features = false }
 webpki-roots = "1.0.11"
 anyhow = "1.0.104"
-getrandom = { version = "0.2.17", default-features = false }
 num_enum = { version = "0.7.6", default-features = false }
 [profile.release]
 panic = "abort"

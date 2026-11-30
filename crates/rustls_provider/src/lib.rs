@@ -15,23 +15,36 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_utee::{Random, Time};
+use optee_utee::Time;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::UnixTime;
 use rustls::time_provider::TimeProvider;
 use std::time::Duration;
 
-/// Custom getrandom function using OP-TEE UTEE Random API
+/// getrandom 0.4 custom backend entry point for OP-TEE.
 ///
-/// In getrandom 0.2 there is no built-in OP-TEE target, so we rely on the
-/// `custom` feature to provide an OP-TEE RNG for the crypto provider.
-/// Reference: https://docs.rs/getrandom/0.2.16/getrandom/macro.register_custom_getrandom.html
+/// Enabled by the `getrandom-backend` feature. getrandom 0.4 has no built-in
+/// OP-TEE backend, so the build selects its `custom` backend with
+/// `--cfg getrandom_backend="custom"`. getrandom then calls this symbol to
+/// fill its buffers, and this provider supplies it directly so TAs do not
+/// need their own forwarding wrapper.
+/// Reference: https://docs.rs/getrandom/0.4.3/getrandom/#custom-backend
 ///
-/// The shared `optee_getrandom` function is defined in this crate and
-/// registered in the main.rs of tls client and server example.
-pub fn optee_getrandom(buf: &mut [u8]) -> Result<(), getrandom::Error> {
-    // Use OP-TEE's random number generator
-    Random::generate(buf);
+/// # Safety
+///
+/// `dest` must be valid for writes of `len` bytes.
+#[cfg(feature = "getrandom-backend")]
+#[unsafe(no_mangle)]
+pub unsafe extern "Rust" fn __getrandom_v03_custom(
+    dest: *mut u8,
+    len: usize,
+) -> Result<(), getrandom::Error> {
+    // SAFETY: The caller guarantees that `dest` is valid for writes of
+    // `len` bytes. TEE_GenerateRandom fills the whole buffer without
+    // reading it.
+    unsafe {
+        optee_utee::raw::TEE_GenerateRandom(dest.cast(), len);
+    }
     Ok(())
 }
 
