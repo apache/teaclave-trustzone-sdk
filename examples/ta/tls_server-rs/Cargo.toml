@@ -28,16 +28,18 @@ edition = "2018"
 default = []
 std = ["optee-utee/std"]
 
+[package.metadata.optee.ta]
+# getrandom 0.4 has no built-in OP-TEE backend; select its custom backend.
+# This env replaces cargo-optee's RUSTFLAGS, so keep its mandatory flags.
+env = ['RUSTFLAGS=-C panic=abort -Z unstable-options --cfg getrandom_backend="custom"']
+
 [dependencies]
 proto = { workspace = true }
 optee-utee = { workspace = true, features = ["std"] }
 
-rustls_provider = { workspace = true }
+rustls_provider = { workspace = true, features = ["getrandom-backend"] }
 rustls = { workspace = true, default-features = false, features = ["std"] }
 anyhow = { workspace = true }
-
-# Add getrandom and enable its custom feature, see more details in main.rs
-getrandom = { workspace = true, default-features = false, features = ["custom"] }
 
 [build-dependencies]
 proto = { workspace = true }
