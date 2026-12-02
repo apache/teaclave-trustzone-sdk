@@ -42,8 +42,6 @@ case "${TARGET_HOST:-}" in
         QEMU_SCRIPT=./optee-qemu-arm32.sh
         CURRENT_SESSION_NAME=qemu_screen_arm32
         OTHER_SESSION_NAME=qemu_screen
-        # AArch32 runs under TCG, which is noticeably slower than the AArch64 guest.
-        RUN_IN_QEMU_TIMEOUT=20s
         BOOT_TIMEOUT=120s
         ;;
     aarch64*)
@@ -51,7 +49,6 @@ case "${TARGET_HOST:-}" in
         QEMU_SCRIPT=./optee-qemuv8.sh
         CURRENT_SESSION_NAME=qemu_screen
         OTHER_SESSION_NAME=qemu_screen_arm32
-        RUN_IN_QEMU_TIMEOUT=10s
         BOOT_TIMEOUT=30s
         ;;
     *)
@@ -59,6 +56,12 @@ case "${TARGET_HOST:-}" in
         echo "source environment first" >&2
         exit 1
         ;;
+esac
+
+# A 32-bit TA runs under AArch32 emulation even in the AArch64 guest.
+case "${TARGET_TA:-}" in
+    arm*) RUN_IN_QEMU_TIMEOUT=30s ;;
+    *) RUN_IN_QEMU_TIMEOUT=10s ;;
 esac
 
 # Function to download image
