@@ -27,7 +27,7 @@ cd "$1" || exit 1
     -monitor none \
     -serial "${NON_SECURE_WORLD_SERIAL:-stdio}" -serial file:/tmp/serial.log \
     -smp 2 \
-    -s -machine virt,secure=on,acpi=off,gic-version=3 \
+    -machine virt,secure=on,acpi=off,gic-version=3 \
     -cpu cortex-a57 \
     -d unimp -semihosting-config enable=on,target=native \
     -m 1057 \
