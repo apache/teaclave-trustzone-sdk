@@ -19,20 +19,22 @@
 
 set -xe
 
-# Validate required environment variables
 : "${IMG_DIRECTORY:?IMG_DIRECTORY must be set - directory where images will be stored}"
-: "${IMG_NAME:?IMG_NAME must be set - name of the image to download}"
+: "${TEACLAVE_TOOLCHAIN_BASE:?TEACLAVE_TOOLCHAIN_BASE must be set}"
 
-# Create image directory if it doesn't exist
-mkdir -p "$IMG_DIRECTORY"
-
-# Construct full image path
-IMG="${IMG_DIRECTORY}/${IMG_NAME}"
-
-# Check if the image directory exists locally
-if [ ! -d "$IMG" ]; then
-    echo "Image directory '$IMG' not found locally. Downloading from network."
-    curl "https://nightlies.apache.org/teaclave/teaclave-trustzone-sdk/${IMG_NAME}.tar.gz" | tar zxv -C "$IMG_DIRECTORY"
-else
-    echo "Image directory '$IMG' found locally."
+# The dev container carries the working tree at <toolchain>/src. Source the
+# cargo environment because this script runs during image build, where cargo is
+# not on PATH yet.
+if [ -f "${CARGO_HOME:-}/env" ]; then
+    source "${CARGO_HOME}/env"
 fi
+
+IMG_NAME="$(cd "${TEACLAVE_TOOLCHAIN_BASE}/src" &&
+    cargo xtask qemu-image name --guest aarch64)"
+
+if [ ! -d "${IMG_DIRECTORY}/${IMG_NAME}" ]; then
+    (cd "${TEACLAVE_TOOLCHAIN_BASE}/src" &&
+        cargo xtask qemu-image fetch --guest aarch64 --dest "${IMG_DIRECTORY}" --extract)
+fi
+
+rm -f "${IMG_DIRECTORY}/${IMG_NAME}.tar.gz"

@@ -21,23 +21,16 @@ FROM ubuntu:24.04 AS no-std-build-env
 ENV TEACLAVE_TOOLCHAIN_BASE=/opt/teaclave
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Copy scripts into image
-COPY scripts/setup ${TEACLAVE_TOOLCHAIN_BASE}/setup
+COPY . ${TEACLAVE_TOOLCHAIN_BASE}/src
 
-WORKDIR ${TEACLAVE_TOOLCHAIN_BASE}/setup
+WORKDIR ${TEACLAVE_TOOLCHAIN_BASE}/src
 
-# Build ARG for OP-TEE version
-ARG OPTEE_VERSION
-ENV OPTEE_VERSION=${OPTEE_VERSION}
-
-RUN ./install_dependencies.sh 
-RUN . ./bootstrap_env && ./prepare_emulator_images.sh 
-
-# Copy rust-toolchain.toml to root so it applies container-wide
-COPY rust-toolchain.toml /rust-toolchain.toml
-RUN . ./bootstrap_env && ./setup_toolchain.sh 
-
-RUN . ./bootstrap_env && ./build_optee_libraries.sh 
+RUN ./scripts/setup/install_dependencies.sh
+RUN . ./scripts/setup/bootstrap_env && ./scripts/setup/setup_toolchain.sh
+RUN . ./scripts/setup/bootstrap_env && ./scripts/setup/build_optee_libraries.sh
+RUN . ./scripts/setup/bootstrap_env \
+    && ./scripts/setup/prepare_emulator_images.sh \
+    && "${CARGO_HOME}/bin/cargo" clean --manifest-path xtask/Cargo.toml
 
 # Set up shell environment and link useful scripts
 COPY scripts/runtime/bin ${TEACLAVE_TOOLCHAIN_BASE}/bin
@@ -50,9 +43,6 @@ COPY scripts/entrypoint.sh /entrypoint.sh
 
 
 WORKDIR "/root"
-
-# Set default shell to bash
-SHELL ["/bin/bash", "-c"]
 
 # Set entrypoint
 ENTRYPOINT ["/entrypoint.sh"]
@@ -69,12 +59,10 @@ ENV RUST_STD_DIR=${TEACLAVE_TOOLCHAIN_BASE}/std
 # Add std TA configurations to the inherited no-std environment
 COPY scripts/runtime/config/ta/std ${TEACLAVE_TOOLCHAIN_BASE}/config/ta/std
 
-COPY scripts/setup-std ${TEACLAVE_TOOLCHAIN_BASE}/setup-std
-
-WORKDIR ${TEACLAVE_TOOLCHAIN_BASE}/setup-std
+WORKDIR ${TEACLAVE_TOOLCHAIN_BASE}/src/scripts/setup-std
 
 # setup rust-std (bootstrap_env sets RUSTUP_HOME and CARGO_HOME)
-RUN . ${TEACLAVE_TOOLCHAIN_BASE}/setup/bootstrap_env && source ${CARGO_HOME}/env && ./setup_rust_std.sh 
+RUN . ${TEACLAVE_TOOLCHAIN_BASE}/src/scripts/setup/bootstrap_env && . ${CARGO_HOME}/env && ./setup_rust_std.sh
 
 # copy customized-target.json to $RUST_STD_DIR for std development use
 COPY arm-unknown-optee.json $RUST_STD_DIR

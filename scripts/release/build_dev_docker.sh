@@ -36,7 +36,6 @@ echo "Building Docker images for OP-TEE version: $OPTEE_VER"
 # Build no-std Docker image
 docker build \
   -f "$DOCKERFILE" \
-  --build-arg OPTEE_VERSION="$OPTEE_VER" \
   --target no-std-build-env \
   -t teaclave/teaclave-trustzone-emulator-nostd-expand-memory:optee-${OPTEE_VER} \
   -t teaclave/teaclave-trustzone-emulator-nostd-expand-memory:latest \
@@ -45,7 +44,6 @@ docker build \
 # Build std Docker image
 docker build \
   -f "$DOCKERFILE" \
-  --build-arg OPTEE_VERSION="$OPTEE_VER" \
   -t teaclave/teaclave-trustzone-emulator-std-expand-memory:optee-${OPTEE_VER} \
   -t teaclave/teaclave-trustzone-emulator-std-expand-memory:latest \
   .
