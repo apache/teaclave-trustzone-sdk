@@ -24,5 +24,11 @@ publish = false
 [dependencies]
 bindgen = "0.72.1"
 clap = { version = "4.6", features = ["derive", "env"] }
+flate2 = "1"
+optee-tool-common = { path = "../tools/optee-tool-common" }
+strum = { version = "0.28", features = ["derive"] }
+tar = "0.4"
+tempfile = "3"
+ureq = "3"
 semver = "1.0.28"
 toml_edit = "0.25.20"

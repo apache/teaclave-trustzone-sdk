@@ -26,9 +26,12 @@
 //! cargo xtask generate-bindings teec
 //! cargo xtask version show
 //! cargo xtask version bump 0.11.0 --optee 4.12.0
+//! cargo xtask qemu-image name --guest aarch64
+//! cargo xtask qemu-image fetch --guest aarch64 --dest /tmp/images
 //! ```
 
 mod generate_bindings;
+mod qemu_image;
 mod repo;
 mod version;
 
@@ -47,6 +50,8 @@ struct Cli {
 enum Command {
     /// Regenerate the committed bindings of the `*-sys` crates.
     GenerateBindings(generate_bindings::Args),
+    /// Resolve, download and install the OP-TEE QEMU nightly images.
+    QemuImage(qemu_image::Args),
     /// Show or update the repository's version numbers.
     Version(version::Args),
 }
@@ -55,6 +60,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     match cli.command {
         Command::GenerateBindings(args) => generate_bindings::run(args),
+        Command::QemuImage(args) => qemu_image::run(args),
         Command::Version(args) => version::run(args),
     }
 }

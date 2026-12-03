@@ -32,10 +32,13 @@ const CRATES_MANIFEST: &str = "crates/Cargo.toml";
 const TOOLS_MANIFEST: &str = "tools/Cargo.toml";
 const MANIFESTS: &[&str] = &[CRATES_MANIFEST, TOOLS_MANIFEST];
 
-const OPTEE_VERSION_FILE: &str = "optee-version.txt";
-
 /// Workspaces with a tracked `Cargo.lock` that pins the local SDK crates.
-const LOCKFILE_WORKSPACES: &[&str] = &["examples/ca", "examples/ta", "projects/web3/eth_wallet/ta"];
+const LOCKFILE_WORKSPACES: &[&str] = &[
+    "examples/ca",
+    "examples/ta",
+    "projects/web3/eth_wallet/ta",
+    "xtask",
+];
 
 #[derive(clap::Args)]
 #[command(arg_required_else_help = true)]
@@ -77,11 +80,11 @@ fn show() -> Result<(), Box<dyn Error>> {
     let root = repo::root();
     let crates = read_workspace_version(&root.join(CRATES_MANIFEST))?;
     let tools = read_workspace_version(&root.join(TOOLS_MANIFEST))?;
-    let optee = read_file(&root.join(OPTEE_VERSION_FILE))?;
+    let optee = repo::optee_version();
 
     println!("{:<18}{crates}", "SDK (crates/)");
     println!("{:<18}{tools}", "SDK (tools/)");
-    println!("{:<18}{}", "OP-TEE", optee.trim());
+    println!("{:<18}{optee}", "OP-TEE");
     Ok(())
 }
 
@@ -112,11 +115,11 @@ fn bump(args: BumpArgs) -> Result<(), Box<dyn Error>> {
     }
 
     {
-        let path = root.join(OPTEE_VERSION_FILE);
+        let path = root.join(repo::OPTEE_VERSION_FILE);
         let old = read_file(&path)?;
         let new = format!("{optee}\n");
         if new != old {
-            println!("{OPTEE_VERSION_FILE}: {} -> {optee}", old.trim());
+            println!("{}: {} -> {optee}", repo::OPTEE_VERSION_FILE, old.trim());
             changes.push((path, new));
             optee_changed = true;
         }
