@@ -15,13 +15,20 @@
 // specific language governing permissions and limitations
 // under the License.
 
-//! Paths shared by the tasks.
+//! Repository paths and metadata shared by the tasks.
 
 use std::path::Path;
+
+pub(crate) const OPTEE_VERSION_FILE: &str = "optee-version.txt";
 
 /// The repository root, one level above the `xtask` crate.
 pub(crate) fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("xtask must live one level below the repository root")
+}
+
+/// The OP-TEE version pinned in the repository.
+pub(crate) fn optee_version() -> &'static str {
+    include_str!("../../optee-version.txt").trim()
 }
