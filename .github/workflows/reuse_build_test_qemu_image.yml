@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       guest-arch:
-        description: 'QEMU guest architecture: aarch64 or arm32'
+        description: 'QEMU guest architecture: aarch64 or arm'
         required: true
         type: string
       optee-version:
@@ -37,7 +37,7 @@ defaults:
     shell: bash
 
 env:
-  BUILD_FOLDER: /tmp/${{ inputs.guest-arch == 'arm32' && 'qemu-arm32' || 'qemuv8' }}
+  BUILD_FOLDER: /tmp/${{ inputs.guest-arch == 'arm' && 'qemu-arm32' || 'qemuv8' }}
 
 jobs:
   build:
@@ -97,23 +97,24 @@ jobs:
           mkdir -p ${{ env.BUILD_FOLDER }} &&
           cd ${{ env.BUILD_FOLDER }} &&
           repo init -u https://github.com/OP-TEE/manifest.git \
-            -m ${{ inputs.guest-arch == 'arm32' && 'default.xml' || 'qemu_v8.xml' }} \
+            -m ${{ inputs.guest-arch == 'arm' && 'default.xml' || 'qemu_v8.xml' }} \
             -b ${{ inputs.optee-version }} &&
           repo sync -j4 --no-clone-bundle
 
       - name: Get Output Name
         id: output_name
         run: |
-          OPTEE_TAG=optee-${{ inputs.optee-version }}
-          OS_VERSION_TAG="ubuntu-24.04"
-          ARCH_TAG=$(uname -m)
-          PLATFORM_TAG=${{ inputs.guest-arch == 'arm32' && 'qemu-arm32' || 'qemuv8' }}
-          OUTPUT_NAME=$ARCH_TAG-$OPTEE_TAG-$PLATFORM_TAG-$OS_VERSION_TAG-expand-ta-memory
+          # The image name is owned by `xtask qemu-image` so that the publisher
+          # and the consumers (tests, dev container, CI) cannot drift apart.
+          OUTPUT_NAME=$(cargo +stable xtask qemu-image name \
+            --host-arch "$(uname -m)" \
+            --guest "${{ inputs.guest-arch }}" \
+            --version "${{ inputs.optee-version }}")
 
           echo "name=$OUTPUT_NAME" > $GITHUB_OUTPUT
 
       - name: Apply patches for Disabling WatchDog Test
-        if: ${{ inputs.guest-arch != 'arm32' }}
+        if: ${{ inputs.guest-arch != 'arm' }}
         run: |
           (cd ${{ env.BUILD_FOLDER }}/build && git apply $GITHUB_WORKSPACE/.patches/test_qemu/optee-build_disable_wd_test.patch)
 
@@ -150,7 +151,7 @@ jobs:
 
           mkdir -p ${{ env.OUTPUT_FOLDER }}
           cp ${{ env.BUILD_FOLDER }}/out/bin/* ${{ env.OUTPUT_FOLDER }}
-          if [ "$GUEST_ARCH" = "arm32" ]; then
+          if [ "$GUEST_ARCH" = "arm" ]; then
             # qemu.mk does not link the rootfs into out/bin.
             cp ${{ env.BUILD_FOLDER }}/out-br/images/rootfs.cpio.gz ${{ env.OUTPUT_FOLDER }}
             QEMU_BINARY=$(find ${{ env.BUILD_FOLDER }}/qemu/build -maxdepth 2 -name qemu-system-arm -type f | head -n 1)
