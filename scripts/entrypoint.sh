@@ -51,7 +51,7 @@ setup_bash_profile() {
     # Add core environment sources to .profile (preserve any existing build-time setup)
     cat >> ~/.profile << 'EOF'
 # Teaclave TrustZone SDK Environment Setup (added by entrypoint)
-source ${TEACLAVE_TOOLCHAIN_BASE}/setup/bootstrap_env
+source ${TEACLAVE_TOOLCHAIN_BASE}/src/scripts/setup/bootstrap_env
 source ${TEACLAVE_TOOLCHAIN_BASE}/environment
 export PATH=${TEACLAVE_TOOLCHAIN_BASE}/bin:$PATH
 EOF

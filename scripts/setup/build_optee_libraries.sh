@@ -19,9 +19,12 @@
 
 set -e
 
-# Validate required environment variables
+# This script is only used while building the dev image, where the repository
+# lives at <toolchain>/src.
 : "${OPTEE_DIR:?OPTEE_DIR must be set - directory where OPTEE will be built}"
-: "${OPTEE_VERSION:?OPTEE_VERSION must be set - git branch/tag to checkout}"
+: "${TEACLAVE_TOOLCHAIN_BASE:?TEACLAVE_TOOLCHAIN_BASE must be set}"
+
+OPTEE_VERSION="$(cat "${TEACLAVE_TOOLCHAIN_BASE}/src/optee-version.txt")"
 
 # Create OPTEE directory if it doesn't exist
 mkdir -p "$OPTEE_DIR"

@@ -27,6 +27,3 @@ export OPTEE_OS_DIR=${OPTEE_DIR}/optee_os
 export OPTEE_CLIENT_DIR=${OPTEE_DIR}/optee_client
 
 export IMG_DIRECTORY=${TEACLAVE_TOOLCHAIN_BASE}/images
-
-export IMG_VERSION="$(uname -m)-optee-${OPTEE_VERSION}-qemuv8-ubuntu-24.04"
-export IMG_NAME="${IMG_VERSION}-expand-ta-memory"

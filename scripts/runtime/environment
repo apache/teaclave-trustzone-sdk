@@ -32,7 +32,6 @@ echo "Loading OP-TEE environment configuration..."
 : "${OPTEE_OS_DIR:?OPTEE_OS_DIR must be set - directory where OPTEE OS will be built}"
 : "${OPTEE_CLIENT_DIR:?OPTEE_CLIENT_DIR must be set - directory where OPTEE Client will be built}"
 : "${IMG_DIRECTORY:?IMG_DIRECTORY must be set - directory where images will be stored}"
-: "${IMG_NAME:?IMG_NAME must be set - name of the image to download}"
 : "${RUSTUP_HOME:?RUSTUP_HOME must be set - directory where rustup is installed}"
 : "${CARGO_HOME:?CARGO_HOME must be set - directory where cargo is installed}"
 
@@ -44,6 +43,9 @@ else
     echo "This indicates rustup installation might not be properly done by the docker build routine" >&2
     exit 1
 fi
+
+export IMG_NAME="$(cd "${TEACLAVE_TOOLCHAIN_BASE}/src" &&
+    cargo xtask qemu-image name --guest aarch64)"
 
 # Check if active configurations exist, set defaults if not
 if [ ! -f "$SCRIPT_DIR/ta/active" ]; then
