@@ -19,6 +19,7 @@
 resolver = "3"
 members = [
     "cargo-optee",
+    "optee-tool-common",
 ]
 
 [workspace.package]

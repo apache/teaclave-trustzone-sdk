@@ -17,7 +17,6 @@
 
 use anyhow::{Context, Result, bail};
 use cargo_metadata::Message;
-use clap::ValueEnum;
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -26,6 +25,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use uuid::Uuid;
+
+pub use optee_tool_common::Arch;
 
 /// Canonical project directory. Does not change the process cwd.
 pub fn absolute_dir(path: &Path) -> Result<PathBuf> {
@@ -51,27 +52,6 @@ pub fn cargo_command_in(project_dir: &Path) -> Command {
     let mut cmd = cargo_command();
     cmd.current_dir(project_dir);
     cmd
-}
-
-/// Target architecture for building
-#[derive(Debug, Clone, Copy, ValueEnum, PartialEq)]
-pub enum Arch {
-    /// ARM 64-bit architecture
-    Aarch64,
-    /// ARM 32-bit architecture
-    Arm,
-}
-
-impl std::str::FromStr for Arch {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.to_lowercase().as_str() {
-            "aarch64" | "arm64" => Ok(Arch::Aarch64),
-            "arm" | "arm32" => Ok(Arch::Arm),
-            _ => Err(format!("Invalid architecture: {}", s)),
-        }
-    }
 }
 
 /// Build mode for OP-TEE components

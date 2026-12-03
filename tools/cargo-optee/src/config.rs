@@ -386,7 +386,7 @@ fn extract_build_config(
                     .as_str()
                     .ok_or_else(|| anyhow::anyhow!("metadata key arch must be a string"))?;
                 s.parse()
-                    .map_err(|e: String| anyhow::anyhow!("invalid metadata arch {s:?}: {e}"))?
+                    .map_err(|e| anyhow::anyhow!("invalid metadata arch {s:?}: {e}"))?
             }
         },
     };
