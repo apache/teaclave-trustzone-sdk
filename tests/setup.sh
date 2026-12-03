@@ -19,8 +19,7 @@
 
 set -xe
 
-OPTEE_TAG=optee-$(cat ../optee-version.txt)
-IMG_SUFFIX="ubuntu-24.04-expand-ta-memory"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 SSH_PORT=54432
 # StrictHostKeyChecking=no: Bypasses the interactive prompt to confirm the
@@ -38,14 +37,14 @@ NW_SERIAL_LOG_PATH=/tmp/serial-nw.log
 # A 32-bit client runs in the AArch32 guest; a 64-bit client runs in the AArch64 guest.
 case "${TARGET_HOST:-}" in
     arm*)
-        IMG="$(uname -m)-$OPTEE_TAG-qemu-arm32-$IMG_SUFFIX"
+        GUEST_ARCH=arm
         QEMU_SCRIPT=./optee-qemu-arm32.sh
         CURRENT_SESSION_NAME=qemu_screen_arm32
         OTHER_SESSION_NAME=qemu_screen
         BOOT_TIMEOUT=120s
         ;;
     aarch64*)
-        IMG="$(uname -m)-$OPTEE_TAG-qemuv8-$IMG_SUFFIX"
+        GUEST_ARCH=aarch64
         QEMU_SCRIPT=./optee-qemuv8.sh
         CURRENT_SESSION_NAME=qemu_screen
         OTHER_SESSION_NAME=qemu_screen_arm32
@@ -64,10 +63,16 @@ case "${TARGET_TA:-}" in
     *) RUN_IN_QEMU_TIMEOUT=10s ;;
 esac
 
-# Function to download image
-download_image() {
-    curl "https://nightlies.apache.org/teaclave/teaclave-trustzone-sdk/${IMG}.tar.gz" | tar zxv
-}
+if [ -n "${QEMU_IMAGE_DIR:-}" ]; then
+    IMG="${QEMU_IMAGE_DIR}"
+else
+    IMG="$(cd "${REPO_ROOT}" && cargo xtask qemu-image name --guest "${GUEST_ARCH}")"
+    TESTS_DIR="$(pwd)"
+    if [ ! -d "${TESTS_DIR}/${IMG}" ]; then
+        (cd "${REPO_ROOT}" &&
+            cargo xtask qemu-image fetch --guest "${GUEST_ARCH}" --dest "${TESTS_DIR}" --extract)
+    fi
+fi
 
 # Functions for running commands in QEMU
 run_in_qemu() {
@@ -110,14 +115,6 @@ print_detail_and_exit() {
     cat -v $SERIAL_LOG_PATH
     exit 1
 }
-
-# Check if the image file exists locally
-if [ ! -d "${IMG}" ]; then
-    echo "Image file '${IMG}' not found locally. Downloading from network."
-    download_image
-else
-    echo "Image file '${IMG}' found locally."
-fi
 
 mkdir -p shared
 # Keeps the shared folder for ease of manual developer verification.
