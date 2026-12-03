@@ -193,10 +193,56 @@ jobs:
           path: ${{ github.workspace }}/.ci-artifacts/ta.tar.gz
           if-no-files-found: error
 
+  # Fetch each QEMU image once per run and share it with the test jobs as an
+  # artifact. Downloading inside every test job used to put a dozen concurrent
+  # requests on the nightly mirror, which then stalled or timed out.
+  prepare-qemu-image:
+    name: prepare-qemu-image
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Fetch arm32 image
+        id: arm32
+        run: |
+          DEST="${{ runner.temp }}/qemu-image-arm"
+          cargo +stable xtask qemu-image fetch \
+            --guest arm \
+            --dest "$DEST"
+          echo "archive=$(find "$DEST" -maxdepth 1 -name '*.tar.gz' -print -quit)" >> "$GITHUB_OUTPUT"
+      - name: Upload arm32 image
+        uses: actions/upload-artifact@v7
+        with:
+          # Unique across the amd64/arm64 workflow calls in this run.
+          name: qemu-image-${{ inputs.host_arch }}-arm32
+          path: ${{ steps.arm32.outputs.archive }}
+          # The tarball is already compressed; do not spend time re-deflating it.
+          compression-level: 0
+          # These artifacts only fan an image out to the test jobs of this run.
+          retention-days: 1
+          if-no-files-found: error
+      - name: Fetch aarch64 image
+        id: aarch64
+        run: |
+          DEST="${{ runner.temp }}/qemu-image-aarch64"
+          cargo +stable xtask qemu-image fetch \
+            --guest aarch64 \
+            --dest "$DEST"
+          echo "archive=$(find "$DEST" -maxdepth 1 -name '*.tar.gz' -print -quit)" >> "$GITHUB_OUTPUT"
+      - name: Upload aarch64 image
+        uses: actions/upload-artifact@v7
+        with:
+          name: qemu-image-${{ inputs.host_arch }}-aarch64
+          path: ${{ steps.aarch64.outputs.archive }}
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   # Run the QEMU tests with prebuilt CA/TA artifacts.
   test-examples:
     name: test-examples (${{ matrix.mode }}, ${{ matrix.guest }} guest, ${{ matrix.ta_arch }} TA)
-    needs: build-examples
+    needs: [build-examples, prepare-qemu-image]
     runs-on: ${{ inputs.runs-on }}
     container: ${{ inputs.container }}
     strategy:
@@ -222,6 +268,18 @@ jobs:
         with:
           name: ta-${{ inputs.host_arch }}-${{ matrix.mode }}-${{ matrix.ta_arch }}
           path: ${{ github.workspace }}/.ci-artifacts/ta
+      - name: Download QEMU image artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: qemu-image-${{ inputs.host_arch }}-${{ matrix.guest }}
+          path: ${{ github.workspace }}/.ci-artifacts/qemu-image
+      - name: Install QEMU image
+        run: |
+          ARCHIVE=$(find "$GITHUB_WORKSPACE/.ci-artifacts/qemu-image" -maxdepth 1 -name '*.tar.gz' -print -quit)
+          IMAGE_DIR="$GITHUB_WORKSPACE/tests/qemu-image"
+          mkdir -p "$IMAGE_DIR"
+          tar -xzf "$ARCHIVE" -C "$IMAGE_DIR" --strip-components=1
+          echo "QEMU_IMAGE_DIR=$IMAGE_DIR" >> "$GITHUB_ENV"
       - name: Extract artifacts
         run: |
           tar -xzf "$GITHUB_WORKSPACE/.ci-artifacts/ca/ca.tar.gz"
