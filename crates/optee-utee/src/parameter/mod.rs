@@ -32,24 +32,9 @@
 //!   `ParameterMemrefInput`, etc.
 //! * **Type-erased wrapper** – [`ParameterAny`] for scenarios where the
 //!   developer cannot know the parameter type at compile time.
-//! * **Legacy compatibility** – [`deprecated`] provides the old unsafe
-//!   pointer-based API; new code should use the typed wrappers instead.
-//!
-//! # Migration from the deprecated API
-//!
-//! If you currently use [`deprecated::Parameters`] and [`deprecated::Parameter`]:
-//!
-//! | Old pattern | New pattern |
-//! |---|---|
-//! | `params.0.as_value()?.a()` | `param.get_a()` via [`ParameterValueRead`](crate::ParameterValueRead] |
-//! | `params.0.as_memref()?.buffer()` | `param.read_to_vec()` / `param.read_at()` via [`crate::ParameterMemrefRead`], or `param.set_output()` / `param.write_at()` via [`crate::ParameterMemrefWrite`] |
-//! | `params.0.set_updated_size(n)` | `param.set_updated_size(n)` via [`crate::ParameterMemrefWrite`] |
-//!
-//! See the [`deprecated`] module for per-type migration notes.
 
 use crate::{ErrorKind, Result, raw};
 
-pub mod deprecated;
 pub mod memref;
 pub mod none;
 pub mod value;

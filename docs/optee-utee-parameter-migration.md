@@ -469,12 +469,4 @@ Choose the wrapper from the TA's perspective:
 | TA writes, client application reads | `ParameterMemrefOutput<'_>` |
 | Both read and write | `ParameterMemrefInout<'_>` |
 
-## Legacy Compatibility
 
-The deprecated API is still available as `optee_utee::deprecated`, and it
-implements `FromRawParameters<'_>` for compatibility with the entry-point
-macros. New and migrated code should use the typed wrappers instead.
-
-Keeping the deprecated API in new code should be limited to transitional
-patches, because it keeps the unsafe raw-pointer access pattern and does not
-express parameter direction in the function signature.
