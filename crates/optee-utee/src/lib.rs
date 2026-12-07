@@ -69,7 +69,7 @@ pub use optee_utee_macros::{
 };
 pub use parameter::{
     FromRawParameter, FromRawParameters, ParamType, ParameterAny, ParametersAny, ParametersNone,
-    RawParamType, RawParamTypes, RawParams, deprecated,
+    RawParamType, RawParamTypes, RawParams,
     memref::{
         ParameterMemref, ParameterMemrefInout, ParameterMemrefInput, ParameterMemrefOutput,
         ParameterMemrefRead, ParameterMemrefWrite,

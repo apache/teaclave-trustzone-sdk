@@ -114,8 +114,8 @@ pub fn ta_destroy(_args: TokenStream, input: TokenStream) -> TokenStream {
 /// Attribute to declare the entry point of opening a session.
 ///
 /// The `params` argument may be any type that implements
-/// `optee_utee::FromRawParameters` (`optee_utee::ParametersAny`, a 4-tuple
-/// of typed wrappers, `optee_utee::Parameters`, etc.)
+/// `optee_utee::FromRawParameters` (`optee_utee::ParametersAny` or a 4-tuple
+/// of typed wrappers).
 ///
 /// A session context `&mut T` can be defined as an optional second parameter;
 /// `T` must implement `Default`.
@@ -123,11 +123,6 @@ pub fn ta_destroy(_args: TokenStream, input: TokenStream) -> TokenStream {
 /// # Examples
 ///
 /// ```ignore
-/// // Old deprecated Parameters
-/// #[ta_open_session]
-/// fn open_session(params: &mut Parameters) -> Result<()> { }
-///
-/// // New typed parameters
 /// use optee_utee::prelude::*;
 /// #[ta_open_session]
 /// fn open_session(params: &mut (
@@ -146,7 +141,7 @@ pub fn ta_destroy(_args: TokenStream, input: TokenStream) -> TokenStream {
 /// // With session context
 /// #[ta_open_session]
 /// fn open_session(
-///     params: &mut Parameters,
+///     params: &mut ParametersAny,
 ///     sess_ctx: &mut T,
 /// ) -> Result<()> { }
 /// ```
@@ -357,8 +352,8 @@ pub fn ta_close_session(_args: TokenStream, input: TokenStream) -> TokenStream {
 /// Attribute to declare the entry point of invoking commands.
 ///
 /// The `params` argument may be any type that implements
-/// `optee_utee::FromRawParameters` (`optee_utee::ParametersAny`, a 4-tuple
-/// of typed wrappers, `optee_utee::Parameters`, etc.)
+/// `optee_utee::FromRawParameters` (`optee_utee::ParametersAny` or a 4-tuple
+/// of typed wrappers).
 ///
 /// A session context `&mut T` can be defined as an optional first parameter
 /// (before `cmd_id`).
@@ -366,11 +361,6 @@ pub fn ta_close_session(_args: TokenStream, input: TokenStream) -> TokenStream {
 /// # Examples
 ///
 /// ```ignore
-/// // Old deprecated Parameters (no session context)
-/// #[ta_invoke_command]
-/// fn invoke_command(cmd_id: u32, params: &mut Parameters) -> Result<()> { }
-///
-/// // New typed parameters
 /// use optee_utee::prelude::*;
 ///
 /// // 4-tuple of typed wrappers
@@ -395,7 +385,7 @@ pub fn ta_close_session(_args: TokenStream, input: TokenStream) -> TokenStream {
 /// fn invoke_command(
 ///     sess_ctx: &mut T,
 ///     cmd_id: u32,
-///     params: &mut Parameters,
+///     params: &mut ParametersAny,
 /// ) -> Result<()> { }
 /// ```
 #[proc_macro_attribute]
