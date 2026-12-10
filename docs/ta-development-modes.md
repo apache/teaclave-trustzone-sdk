@@ -26,9 +26,12 @@ permalink: /trustzone-sdk-docs/ta-development-modes.md
     requiring `std`, such as `rustls`, which are essential for functionality.
   
 - **Cons**:
-  - Manual porting of `std` with infrequent updates. Currently using `std`
-    version `1.80.0` and `Rust` version `nightly-2024-05-14`, which might not
-    meet the MSRV requirements of some crates.
+  - Requires the pinned nightly toolchain declared in the repository-root
+    `rust-toolchain.toml`, plus the patched `std`/`libc` sources initialized
+    by `setup_std_dependencies.sh` (built via `cargo -Z build-std` for the
+    custom OP-TEE targets). The pinned nightly might not meet the MSRV
+    requirements of some crates; check `rust-toolchain.toml` for the exact
+    version before choosing dependencies.
 
 ## Supported Examples
 
