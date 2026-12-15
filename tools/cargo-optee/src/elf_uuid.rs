@@ -37,18 +37,7 @@ const TEE_UUID_SIZE: usize = 16;
 pub fn read_ta_uuid(path: &Path) -> Result<Uuid> {
     let data =
         std::fs::read(path).with_context(|| format!("{}: failed to read ELF", path.display()))?;
-    read_ta_uuid_from_bytes(path, &data)
-}
-
-/// Read the plugin UUID from an unsigned plugin shared library.
-pub fn read_plugin_uuid(path: &Path) -> Result<Uuid> {
-    let data =
-        std::fs::read(path).with_context(|| format!("{}: failed to read ELF", path.display()))?;
-    read_plugin_uuid_from_bytes(path, &data)
-}
-
-fn read_ta_uuid_from_bytes(path: &Path, data: &[u8]) -> Result<Uuid> {
-    let elf = parse_optee_elf(path, data)?;
+    let elf = parse_optee_elf(path, &data)?;
     let sym = exported_symbol(&elf, "ta_head").ok_or_else(|| {
         if has_named_sym(&elf, "ta_head") {
             anyhow::anyhow!(
@@ -63,11 +52,20 @@ fn read_ta_uuid_from_bytes(path: &Path, data: &[u8]) -> Result<Uuid> {
         }
     })?;
     ensure_object(path, "ta_head", &sym, TEE_UUID_SIZE as u64)?;
-    tee_uuid(bytes_at_va(path, &elf, data, sym.st_value, TEE_UUID_SIZE)?)
+    Ok(tee_uuid(bytes_at_va(
+        path,
+        &elf,
+        &data,
+        sym.st_value,
+        TEE_UUID_SIZE,
+    )?))
 }
 
-fn read_plugin_uuid_from_bytes(path: &Path, data: &[u8]) -> Result<Uuid> {
-    let elf = parse_optee_elf(path, data)?;
+/// Read the plugin UUID from an unsigned plugin shared library.
+pub fn read_plugin_uuid(path: &Path) -> Result<Uuid> {
+    let data =
+        std::fs::read(path).with_context(|| format!("{}: failed to read ELF", path.display()))?;
+    let elf = parse_optee_elf(path, &data)?;
     let sym = exported_symbol(&elf, "plugin_method").ok_or_else(|| {
         if has_named_sym(&elf, "plugin_method") {
             anyhow::anyhow!(
@@ -81,7 +79,7 @@ fn read_plugin_uuid_from_bytes(path: &Path, data: &[u8]) -> Result<Uuid> {
             )
         }
     })?;
-    let uuid_off = pointer_width(&elf);
+    let uuid_off = if elf.is_64 { 8 } else { 4 };
     ensure_object(path, "plugin_method", &sym, uuid_off + TEE_UUID_SIZE as u64)?;
     let va = sym.st_value.checked_add(uuid_off).with_context(|| {
         format!(
@@ -90,18 +88,13 @@ fn read_plugin_uuid_from_bytes(path: &Path, data: &[u8]) -> Result<Uuid> {
             sym.st_value
         )
     })?;
-    tee_uuid(bytes_at_va(path, &elf, data, va, TEE_UUID_SIZE)?)
+    Ok(tee_uuid(bytes_at_va(path, &elf, &data, va, TEE_UUID_SIZE)?))
 }
 
 fn parse_optee_elf<'a>(path: &Path, data: &'a [u8]) -> Result<Elf<'a>> {
-    ensure!(
-        data.starts_with(b"\x7fELF"),
-        "{}: not an ELF file: missing ELF magic",
-        path.display()
-    );
     let elf = Elf::parse(data).with_context(|| {
         format!(
-            "{}: failed to parse ELF (truncated or malformed)",
+            "{}: failed to parse ELF (not an ELF file, truncated or malformed)",
             path.display()
         )
     })?;
@@ -116,30 +109,24 @@ fn parse_optee_elf<'a>(path: &Path, data: &'a [u8]) -> Result<Elf<'a>> {
         path.display(),
         elf.header.e_type
     );
-    match (
-        elf.header.e_machine,
-        elf.header.e_ident[header::EI_CLASS],
-        elf.is_64,
-    ) {
-        (EM_AARCH64, ELFCLASS64, true) | (EM_ARM, ELFCLASS32, false) => Ok(elf),
-        (machine, class, is_64) => bail!(
-            "{}: unsupported ELF target machine={} class={} is_64={} (supported: AArch64 little-endian 64-bit, ARM little-endian 32-bit)",
+    // `elf.is_64` is derived by goblin from EI_CLASS, so matching on
+    // the class byte alone covers it.
+    match (elf.header.e_machine, elf.header.e_ident[header::EI_CLASS]) {
+        (EM_AARCH64, ELFCLASS64) | (EM_ARM, ELFCLASS32) => Ok(elf),
+        (machine, class) => bail!(
+            "{}: unsupported ELF target machine={} class={} (supported: AArch64 little-endian 64-bit, ARM little-endian 32-bit)",
             path.display(),
             machine,
-            class,
-            is_64
+            class
         ),
     }
-}
-
-fn pointer_width(elf: &Elf<'_>) -> u64 {
-    if elf.is_64 { 8 } else { 4 }
 }
 
 fn exported_symbol(elf: &Elf<'_>, name: &str) -> Option<goblin::elf::Sym> {
     elf.dynsyms.iter().find(|sym| {
         elf.dynstrtab.get_at(sym.st_name) == Some(name)
             && sym.st_shndx != 0
+            && sym.st_visibility() == sym::STV_DEFAULT
             && matches!(sym.st_bind(), sym::STB_GLOBAL | sym::STB_WEAK)
     })
 }
@@ -152,7 +139,7 @@ fn ensure_object(path: &Path, name: &str, sym: &goblin::elf::Sym, min_size: u64)
     match sym.st_type() {
         sym::STT_OBJECT | sym::STT_NOTYPE => {}
         t => bail!(
-            "{}: {name} has ELF symbol type {t} (expected STT_OBJECT)",
+            "{}: {name} has ELF symbol type {t} (expected STT_OBJECT or STT_NOTYPE)",
             path.display()
         ),
     }
@@ -180,14 +167,7 @@ fn bytes_at_va<'a>(
     va: u64,
     size: usize,
 ) -> Result<&'a [u8]> {
-    let size_u64 = u64::try_from(size).map_err(|_| {
-        anyhow::anyhow!(
-            "{}: malformed ELF: requested {} bytes at {:#x}",
-            path.display(),
-            size,
-            va
-        )
-    })?;
+    let size_u64 = size as u64;
     let end = va.checked_add(size_u64).with_context(|| {
         format!(
             "{}: malformed ELF: virtual address overflow at {:#x}",
@@ -260,9 +240,8 @@ fn bytes_at_va<'a>(
     )
 }
 
-fn tee_uuid(bytes: &[u8]) -> Result<Uuid> {
-    let b: [u8; 16] = bytes
-        .try_into()
-        .map_err(|_| anyhow::anyhow!("TEE_UUID must be 16 bytes, got {}", bytes.len()))?;
-    Ok(Uuid::from_bytes_le(b))
+fn tee_uuid(bytes: &[u8]) -> Uuid {
+    // Both callers request exactly TEE_UUID_SIZE bytes via bytes_at_va.
+    let b: [u8; 16] = bytes.try_into().expect("UUID slice is 16 bytes");
+    Uuid::from_bytes_le(b)
 }
