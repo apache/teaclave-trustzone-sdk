@@ -36,8 +36,8 @@ defaults:
     shell: bash
 
 jobs:
-  # Cross-compile and run unit-tests of (optee-utee and optee-teec) on host.
-  build-utee-teec:
+  # Run formatting, lint checks and unit tests on host.
+  lint-and-test:
     runs-on: ${{ inputs.runs-on }}
     container: ${{ inputs.container }}
     steps:
@@ -49,20 +49,24 @@ jobs:
           path: |
             ~/.cargo/registry/cache
             ~/.cargo/registry/index
-          key: cargo-v1-build-utee-teec-${{ hashFiles('rust-toolchain.toml') }}
+          key: cargo-v1-lint-and-test-${{ hashFiles('rust-toolchain.toml') }}
           restore-keys: |
-            cargo-v1-build-utee-teec-
-      - name: Building
+            cargo-v1-lint-and-test-
+      - name: Lint and test
         run: |
           # Setup Rust and toolchains
           ./setup.sh
           source "$HOME/.cargo/env"
+
+          # Rust std sources for std example linting
+          ./setup_std_dependencies.sh
 
           # Build optee_os and optee_client for qemu_v8
           ./build_optee_libraries.sh $HOME
 
           # Setup environment
           export OPTEE_DIR=$HOME
+          export STD=y
           source environment
 
           # Run unit tests
@@ -97,6 +101,15 @@ jobs:
             cargo test -p cargo-optee -vv && \
             cargo clippy -p cargo-optee -- -D warnings && \
             cargo fmt --all --check)
+
+          # xtask checks
+          (cd xtask && \
+            cargo fmt --check && \
+            cargo clippy --all-targets -- -D warnings)
+
+          # examples fmt + clippy for both no-std and std sets
+          cargo xtask examples lint
+          cargo xtask examples lint --std
 
   # Build the CA and TA binaries once per mode and target architecture.
   # The resulting artifacts are consumed by test-examples.
@@ -142,10 +155,13 @@ jobs:
           ./build_optee_libraries.sh $OPTEE_DIR
           source environment
           if [ "${{ matrix.mode }}" = "std" ]; then
-            make std-examples -j2
-            (cd projects/web3/eth_wallet && make)
+            cargo xtask examples build --std --ta-arch $ARCH_TA --host-arch $ARCH_HOST
+            cargo run --manifest-path tools/Cargo.toml -q -p cargo-optee -- \
+              build ta --std --arch $ARCH_TA --manifest-path projects/web3/eth_wallet/ta/Cargo.toml
+            cargo run --manifest-path tools/Cargo.toml -q -p cargo-optee -- \
+              build ca --arch $ARCH_HOST --manifest-path projects/web3/eth_wallet/host/Cargo.toml
           else
-            make no-std-examples -j2
+            cargo xtask examples build --ta-arch $ARCH_TA --host-arch $ARCH_HOST
           fi
       - name: Pack examples
         run: |

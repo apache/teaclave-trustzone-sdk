@@ -142,16 +142,17 @@ jobs:
       - name: Build examples
         shell: bash -l {0}
         run: |
+          set -e
           if [ "${{ matrix.std }}" = "true" ]; then
             ln -s "$RUST_STD_DIR" rust
           fi
-          switch_config --ta ${{ matrix.ta }} && \
-          switch_config --host ${{ matrix.host }} && \
-          source "${TEACLAVE_TOOLCHAIN_BASE}/environment" && \
+          switch_config --ta ${{ matrix.ta }}
+          switch_config --host ${{ matrix.host }}
+          source "${TEACLAVE_TOOLCHAIN_BASE}/environment"
           if [ "${{ matrix.std }}" = "true" ]; then
-            make std-examples
+            cargo xtask examples build --std --ta-arch ${{ matrix.arch }} --host-arch ${{ matrix.arch }}
           else
-            make
+            cargo xtask examples build --ta-arch ${{ matrix.arch }} --host-arch ${{ matrix.arch }}
           fi
 
 
