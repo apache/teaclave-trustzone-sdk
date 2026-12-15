@@ -15,76 +15,43 @@
 # specific language governing permissions and limitations
 # under the License.
 
-ifeq ($(O),)
-out-dir := $(CURDIR)/out
-else
-out-dir := $(O)
-endif
-
-bindir ?= /usr/bin
-libdir ?= /usr/lib
-
-ifneq ($V,1)
-	q := @
-	echo := @echo
-else
-	q :=
-	echo := @:
-endif
-# export 'q', used by sub-makefiles.
-export q
+# OP-TEE compatibility shim.
+#
+# The upstream OP-TEE buildroot package (optee_rust_examples_ext.mk)
+# builds examples by invoking:
+#
+#   make -C optee_rust install O=$(TARGET_DIR)
+#
+# with TARGET_HOST/TARGET_TA and CROSS_COMPILE_HOST/CROSS_COMPILE_TA in
+# the environment. Keep this minimal shim so that `test_in_optee_repo`
+# and OP-TEE users continue to work; build/install logic lives in
+# `cargo xtask examples`.
 
 TARGET ?= aarch64-unknown-linux-gnu
-
-# If _HOST or _TA specific compiler/target are not specified, then use common
-# compiler/target for both. OP-TEE rust.mk still passes TARGET_* / CROSS_COMPILE_*.
-# Do not default CROSS_COMPILE_*; cargo-optee derives the prefix from --arch.
-CROSS_COMPILE_HOST ?= $(CROSS_COMPILE)
-CROSS_COMPILE_TA ?= $(CROSS_COMPILE)
 TARGET_HOST ?= $(TARGET)
 TARGET_TA ?= $(TARGET)
 
-.PHONY: all examples std-examples no-std-examples \
-	install clean examples-clean help
-
-ifneq ($(wildcard $(TA_DEV_KIT_DIR)/host_include/conf.mk),)
-all: examples
-else
-all:
-	$(q)echo "TA_DEV_KIT_DIR is not correctly defined" && false
+IS_STD :=
+ifneq ($(STD),)
+IS_STD := y
+endif
+ifneq ($(filter %-unknown-optee,$(TARGET_TA)),)
+IS_STD := y
 endif
 
-# Default examples target - builds no-std examples for backward compatibility
-examples: no-std-examples
+TA_ARCH := $(if $(filter arm%,$(TARGET_TA)),arm,aarch64)
+HOST_ARCH := $(if $(filter arm%,$(TARGET_HOST)),arm,aarch64)
+OUT_DIR := $(if $(O),$(O),$(CURDIR)/out)
+STD_FLAG := $(if $(IS_STD),--std)
 
-# Delegate all examples-related targets to examples/Makefile
-std-examples no-std-examples install:
-	$(q)$(MAKE) -C examples $@ \
-		TA_INSTALL_DIR="$(abspath $(out-dir))/lib/optee_armtz" \
-		CA_INSTALL_DIR="$(abspath $(out-dir))$(bindir)" \
-		PLUGIN_INSTALL_DIR="$(abspath $(out-dir))$(libdir)/tee-supplicant/plugins" \
-		$(if $(STD),STD="$(STD)") \
-		TARGET_HOST=$(TARGET_HOST) \
-		TARGET_TA=$(TARGET_TA) \
-		CROSS_COMPILE_HOST=$(CROSS_COMPILE_HOST) \
-		CROSS_COMPILE_TA=$(CROSS_COMPILE_TA) \
-		TA_DEV_KIT_DIR=$(TA_DEV_KIT_DIR) \
-		OPTEE_CLIENT_EXPORT=$(OPTEE_CLIENT_EXPORT) \
-		$(if $(TA_SIGN_KEY),TA_SIGN_KEY="$(TA_SIGN_KEY)")
-
-clean: examples-clean out-clean
-
-examples-clean:
-	$(q)$(MAKE) -C examples clean
-
-out-clean:
-	rm -rf out
-
-help:
-	@echo "Available targets:"
-	@echo "  examples              - Build no-std examples (default, backward compatible)"
-	@echo "  std-examples          - Build std examples (std-only + common)"
-	@echo "  no-std-examples       - Build no-std examples (no-std-only + common)"
-	@echo "  install               - Build and install examples to out directory"
-	@echo "  clean                 - Clean all examples and output directory"
-	@echo ""
+.PHONY: install
+install:
+	@cargo xtask examples install \
+		$(STD_FLAG) \
+		--ta-arch $(TA_ARCH) \
+		--host-arch $(HOST_ARCH) \
+		--out-dir "$(OUT_DIR)" \
+		$(if $(bindir),--bindir "$(bindir)") \
+		$(if $(libdir),--libdir "$(libdir)") \
+		$(if $(CROSS_COMPILE_TA),--ta-cross-compile "$(CROSS_COMPILE_TA)") \
+		$(if $(CROSS_COMPILE_HOST),--host-cross-compile "$(CROSS_COMPILE_HOST)")

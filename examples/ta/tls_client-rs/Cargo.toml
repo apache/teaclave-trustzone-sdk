@@ -29,6 +29,7 @@ default = []
 std = ["optee-utee/std"]
 
 [package.metadata.optee.ta]
+std = true
 # getrandom 0.4 has no built-in OP-TEE backend; select its custom backend.
 # This env replaces cargo-optee's RUSTFLAGS, so keep its mandatory flags.
 env = ['RUSTFLAGS=-C panic=abort -Z unstable-options --cfg getrandom_backend="custom"']
