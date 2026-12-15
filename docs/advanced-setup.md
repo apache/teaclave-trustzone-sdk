@@ -89,9 +89,9 @@ Currently, we support building on both `aarch64` and `x86_64` host machines, and
 3. Before building applications, set up the configuration:
 
    a. By default, the target platform is `aarch64` for both CA and TA. To
-   build for `arm`, set the shorthands that `source environment` turns into
-   `TARGET_HOST` / `TARGET_TA` (Make derives cargo-optee `--arch` from those
-   triples; you can also export the triples directly):
+   build for `arm`, pass `--ta-arch arm` (TA) and/or `--host-arch arm` (CA) to
+   `cargo xtask examples`. The shorthands below still drive
+   `source environment` and the QEMU test scripts:
 
    ```sh
    export ARCH_HOST=arm
@@ -126,29 +126,39 @@ Currently, we support building on both `aarch64` and `x86_64` host machines, and
 Run this command to build all Rust examples:
 
 ``` sh
-make examples
+cargo xtask examples build          # no-std (default)
+cargo xtask examples build --std    # std TAs
 ```
 
-Or build a single example (CA and TA):
+To run formatting and clippy checks on the examples:
+
+``` sh
+cargo xtask examples lint
+cargo xtask examples lint --std
+```
+
+Or build a single example (CA and TA) with cargo-optee:
 
 ```sh
-make -C examples hello_world-rs
+cargo-optee build ta -p hello_world-rs-ta --manifest-path examples/ta/Cargo.toml
+cargo-optee build ca -p hello_world-rs --manifest-path examples/ca/Cargo.toml
 ```
 
 The CA crate is `examples/ca/<name>/` and the TA crate is
-`examples/ta/<name>/`. You can also invoke those directories directly:
+`examples/ta/<name>/`; running cargo-optee inside either crate
+directory without `-p` builds just that crate.
 
-```sh
-make -C examples/ca/hello_world-rs
-make -C examples/ta/hello_world-rs
-```
-
-Besides, you can collect all example CAs and TAs to
+Besides, you can collect the example CAs and TAs for the selected mode to
 `/teaclave-trustzone-sdk/out`:
 
 ```sh
-make install
+cargo xtask examples install          # no-std set
+cargo xtask examples install --std    # std set
 ```
+
+The two sets are mutually exclusive; common examples use the selected mode.
+Installing both into the same output directory overwrites the common binaries,
+so use a separate `--out-dir` if you need to keep both.
 
 ## Run Rust Applications
 
@@ -170,14 +180,14 @@ Recompile QEMU in OP-TEE to enable QEMU VirtFS:
 
 ```sh
 mkdir shared_folder
-cd [YOUR_OPTEE_DIR]/optee_rust/ && make install
+cargo xtask examples install
 cp -r [YOUR_OPTEE_DIR]/optee_rust/out/* shared_folder/
 ```
 
 3. Run QEMU:
 
 ```sh
-(cd $OPTEE_DIR/build && make run-only QEMU_VIRTFS_ENABLE=y
+(cd $OPTEE_DIR/build && make run-only QEMU_VIRTFS_ENABLE=y \
 QEMU_VIRTFS_HOST_DIR=$(pwd)/shared_folder)
 ```
 

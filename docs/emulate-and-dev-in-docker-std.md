@@ -56,9 +56,9 @@ $ ln -s $RUST_STD_DIR rust
 The key difference is the **unified configuration system** that allows switching
 between std/no-std modes and different architectures on demand.
 
-Example Makefiles invoke [cargo-optee](../tools/cargo-optee/README.md) after
-`switch_config` (or `source environment`) has set `STD` and the target
-architecture. You can also pass `--std` / `--arch` to cargo-optee directly;
+`cargo xtask examples` invokes [cargo-optee](../tools/cargo-optee/README.md);
+pass `--std` and `--ta-arch`/`--host-arch` to select the configuration. You can
+also pass `--std` / `--arch` to cargo-optee directly;
 see the [cargo-optee configuration
 system](../tools/cargo-optee/README.md#configuration-system).
 
@@ -103,8 +103,8 @@ note these important target differences:
 
 | Configuration | TA Target | Build Tool | Host Target |
 |---------------|-----------|------------|-------------|
-| `std/*` | `*-unknown-optee` | `cargo-optee --std` | `*-unknown-linux-gnu` |
-| `no-std/*` | `*-unknown-linux-gnu` | `cargo-optee --no-std` | `*-unknown-linux-gnu` |
+| `std/*` | `*-unknown-optee` | `cargo-optee build ta --std` | `*-unknown-linux-gnu` |
+| `no-std/*` | `*-unknown-linux-gnu` | `cargo-optee build ta --no-std` | `*-unknown-linux-gnu` |
 
 **Example std build output:**
 ```bash
@@ -116,7 +116,8 @@ TA=examples/ta/target/aarch64-unknown-optee/release/133af0ca-bdab-11eb-9130-43bf
 ### Build with Default Std Configuration
 ```bash
 # From the repository root: build hello world with std/aarch64 (default configuration)
-$ make -C examples hello_world-rs
+$ cargo-optee build ta --std -p hello_world-rs-ta --manifest-path examples/ta/Cargo.toml
+$ cargo-optee build ca -p hello_world-rs --manifest-path examples/ca/Cargo.toml
 ```
 
 **Result:** TA built with std enabled, targeting `aarch64-unknown-optee`:
@@ -128,7 +129,7 @@ TA=examples/ta/target/aarch64-unknown-optee/release/133af0ca-bdab-11eb-9130-43bf
 ```bash
 # Switch TA to no-std mode and rebuild
 $ switch_config --ta no-std/aarch64
-$ make clean && make
+$ cargo xtask examples clean && cargo xtask examples build
 ```
 
 **Result:** TA now targets `aarch64-unknown-linux-gnu` (no-std):
@@ -136,7 +137,7 @@ $ make clean && make
 TA=examples/ta/target/aarch64-unknown-linux-gnu/release/133af0ca-bdab-11eb-9130-43bf7873bf67.ta
 ```
 
-To invoke cargo-optee without Make, see the [cargo-optee
+To invoke cargo-optee directly, see the [cargo-optee
 appendix](../tools/cargo-optee/README.md#appendix).
 
 ## 5. Emulation and Execution

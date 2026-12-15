@@ -8,12 +8,18 @@ All OP-TEE Rust examples are suffixed with `-rs`, which work as standalone host
 application and corresponding TA (Trusted Application) and can be found in
 separate directories.
 
-To install all examples in `SDK_ROOT_DIR/out/`, run `make install`
-after `make examples`.
+To install the examples in `SDK_ROOT_DIR/out/`, run
+`cargo xtask examples install` (no-std, the default) or
+`cargo xtask examples install --std` (std). The two sets are mutually exclusive;
+installing both into the same directory overwrites the common binaries.
 
-To compile one of the examples, run `make -C examples EXAMPLE_DIR`
-(for example `make -C examples hello_world-rs`). The CA lives in
-`examples/ca/EXAMPLE_DIR/` and the TA in `examples/ta/EXAMPLE_DIR/`.
+To compile one example, invoke cargo-optee for its packages, e.g.
+`cargo-optee build ta -p hello_world-rs-ta --manifest-path examples/ta/Cargo.toml`
+and `cargo-optee build ca -p hello_world-rs --manifest-path examples/ca/Cargo.toml`.
+The CA lives in `examples/ca/EXAMPLE_DIR/` and the TA in
+`examples/ta/EXAMPLE_DIR/`. To build the example sets, use
+`cargo xtask examples build` (no-std, the default) or
+`cargo xtask examples build --std` (std).
 
 | Host application name        | TA UUID                                | Description                                                  | Std/No-std Support |
 | ---------------------------- | -------------------------------------- | ------------------------------------------------------------ | ------------------ |

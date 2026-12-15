@@ -36,12 +36,13 @@ $ docker run -it --rm \
 **Still in Terminal A** (inside the Docker container, at the repository root):
 ```bash
 # Build the Hello World example (both CA and TA)
-make -C examples hello_world-rs
+cargo-optee build ta -p hello_world-rs-ta --manifest-path examples/ta/Cargo.toml
+cargo-optee build ca -p hello_world-rs --manifest-path examples/ca/Cargo.toml
 ```
-The example Makefiles invoke [cargo-optee](../tools/cargo-optee/README.md) to
-build, strip, and sign. The top-level `examples/Makefile` builds the Trusted
-Application (TA) and the Client Application (CA) separately. The CA crate lives
-in `examples/ca/hello_world-rs/` and the TA crate lives in
+[cargo-optee](../tools/cargo-optee/README.md) builds, strips, and signs.
+`cargo xtask examples build` builds the no-std example set with workspace-wide
+cargo-optee invocations; pass `--std` for the std set. There are no per-example
+Makefiles. The CA crate lives in `examples/ca/hello_world-rs/` and the TA crate lives in
 `examples/ta/hello_world-rs/`. After a successful build, you'll find the
 resulting binaries in the shared workspace target directories:
 ```bash
@@ -57,7 +58,7 @@ You can verify both artifacts exist before moving on:
 ls $TA $HOST_APP
 ```
 
-To call cargo-optee yourself instead of through Make, see the [cargo-optee
+To call cargo-optee yourself instead of through xtask, see the [cargo-optee
 Quick Build for Hello
 World](../tools/cargo-optee/README.md#quick-build-for-hello-world).
 
@@ -68,7 +69,7 @@ artifacts accessible to the emulator.
 There are **two approaches** to do this. You can choose either based on your
 preference:
 - 📦 **Manual sync**: Explicitly sync host and TA binaries to the emulator
-- ⚙️ **Makefile integration**: Use `make emulate` to build and sync in one step
+- ⚙️ **cargo-optee install**: Build and sync in one step (Option 2 below)
 
 #### Option 1: Manual Sync via `sync_to_emulator`
 We provide a helper command called `sync_to_emulator`, which simplifies the
@@ -80,17 +81,14 @@ sync_to_emulator --host $HOST_APP
 ```
 Run `sync_to_emulator -h` for more usage options.
 
-#### Option 2: Integrate sync with the example Makefiles
+#### Option 2: Integrate sync with cargo-optee install
 
-The `emulate` target uses `cargo-optee install` to build and copy the current
-artifact into `$QEMU_HOST_SHARE_DIR/ta` or `$QEMU_HOST_SHARE_DIR/host`.
-For convenience during daily development, the sync invocation can be integrated
-into the Makefiles. Both the CA crate (`examples/ca/hello_world-rs`) and the TA
-crate (`examples/ta/hello_world-rs`) provide an `emulate` target, which builds
-the artifacts and syncs them to the emulator in one step:
+Use `cargo-optee install` to build and copy the current artifact into
+`$QEMU_HOST_SHARE_DIR/ta` or `$QEMU_HOST_SHARE_DIR/host`:
 ```bash
-make -C examples/ca/hello_world-rs emulate
-make -C examples/ta/hello_world-rs emulate
+mkdir -p $QEMU_HOST_SHARE_DIR/ta $QEMU_HOST_SHARE_DIR/host
+cargo-optee install ta -p hello_world-rs-ta --manifest-path examples/ta/Cargo.toml --target-dir $QEMU_HOST_SHARE_DIR/ta
+cargo-optee install ca -p hello_world-rs --manifest-path examples/ca/Cargo.toml --target-dir $QEMU_HOST_SHARE_DIR/host
 ```
 
 ## 4. Multi-Terminal Execution

@@ -190,7 +190,7 @@ $ docker run -it --rm \
   -w /root/teaclave_sdk_src \
   teaclave/teaclave-trustzone-emulator-nostd-expand-memory:optee-$OPTEE_VERSION
 # Inside the docker container:
-root@xxxx:~/teaclave_sdk_src# make
+root@xxxx:~/teaclave_sdk_src# cargo xtask examples build
 ```
 
 The vote will be open for at least 72 hours. Anyone can participate

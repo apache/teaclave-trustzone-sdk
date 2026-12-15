@@ -5,8 +5,8 @@ Applications (CAs) in Rust.
 
 ## Overview
 
-`cargo-optee` simplifies the development workflow for OP-TEE applications. SDK
-example Makefiles invoke it for clippy, cross-compilation, stripping, and
+`cargo-optee` simplifies the development workflow for OP-TEE applications.
+`cargo xtask examples` invokes it for clippy, cross-compilation, stripping, and
 signing; you can also call the same CLI directly.
 
 ## High-Level Design
@@ -38,7 +38,7 @@ signing; you can also call the same CLI directly.
         │                     │                        │
         │  ┌──────────────────▼─────────────────────┐  │
         │  │  3. Execute command                    │  │
-        │  │     clippy: cargo fmt + clippy         │  │
+        │  │     clippy: cargo fmt --check + clippy │  │
         │  │     build: cargo + strip + sign TA     │  │
         │  └──────────────────┬─────────────────────┘  │
         │                     │                        │
@@ -61,10 +61,11 @@ signing; you can also call the same CLI directly.
 ### Installation
 
 Assume developers have Rust, Cargo, and the gcc toolchain installed and added to
-PATH (the guide is in future plan). Then install `cargo-optee` using Cargo:
+PATH (the guide is in future plan). Install `cargo-optee` from the repository
+root:
 
 ```bash
-cargo install cargo-optee
+cargo install --path tools/cargo-optee
 ```
 
 ### Quick Build for Hello World
@@ -151,6 +152,9 @@ locations:
   `examples/ta/target/aarch64-unknown-linux-gnu/release/133af0ca-bdab-11eb-9130-43bf7873bf67.ta`
 - **CA binary**:
   `examples/ca/target/aarch64-unknown-linux-gnu/release/hello_world-rs`
+  (cargo-optee also publishes the stripped binary as
+  `hello_world-rs.stripped`; `install` copies the stripped artifact under the
+  original name)
 
 #### Next Steps
 
@@ -184,7 +188,7 @@ After building, you can:
    `<ta-dev-kit-dir>/keys/default_ta.pem`)
 
 This allows projects to define their standard configuration in `Cargo.toml`
-while still permitting CLI overrides for specific builds. Make wrappers pass
+while still permitting CLI overrides for specific builds. Callers can pass
 `CROSS_COMPILE` and `TA_SIGN_KEY` through the environment.
 
 ### Project Structure
@@ -225,10 +229,12 @@ this structure. For now, copy an existing example as a starting point.
 
 ### Usage Workflows
 
-Implemented commands are `build`, `clippy`, `install`, `clean`, and
-`inspect-uuid`. `cargo-optee new` and a single `install --target` / `clean --all`
-that cover a whole project are not implemented; use the per-component commands
-below.
+Implemented commands are `build`, `clippy`, `install`, and `inspect-uuid`.
+There is no `clean` command: use `cargo clean` directly (see below).
+`cargo-optee new` (project scaffolding) is not yet implemented.
+Workspace-wide operations are available through selection flags
+(`--workspace`, `-p/--package`, `--exclude`), described
+in [Workspace selection](#workspace-selection).
 
 #### Development/Emulation Environment
 
@@ -254,8 +260,9 @@ cargo-optee build ca \
   --manifest-path ./host/Cargo.toml \
   --arch aarch64
 
-# 3. Install (copies the built TA/CA into --target-dir, resolved from the
-#    process cwd — not the crate directory)
+# 3. Install (copies the built TA/CA into --target-dir, which must already
+#    exist; paths are resolved from the process cwd — not the crate directory)
+mkdir -p /tmp/qemu-shared-folder
 cargo-optee install ta \
   --target-dir /tmp/qemu-shared-folder \
   --ta-dev-kit-dir $TA_DEV_KIT_DIR \
@@ -273,9 +280,36 @@ cd ta && cargo-optee build ta
 cd ../host && cargo-optee build ca
 
 # 2. Override specific parameters when needed
-cd ta && cargo-optee build ta --debug  # Override to debug build
+cd ta && cargo-optee build ta --profile dev  # Override profile
 cd host && cargo-optee build ca --arch arm  # Override architecture
 ```
+
+#### Workspace selection
+
+`build`/`install`/`clippy` accept Cargo-style selection flags:
+
+```bash
+cd examples/ta
+
+# Whole workspace (the three std-only TAs need a std environment,
+# so exclude them in a plain no-std shell):
+cargo-optee build ta --workspace \
+  --exclude tls_client-rs-ta --exclude tls_server-rs-ta \
+  --exclude secure_db_abstraction-rs-ta
+
+# Explicitly select packages (repeatable):
+cargo-optee build ta -p hello_world-rs-ta -p aes-rs-ta
+
+# Install the whole workspace to one directory:
+mkdir -p shared
+cargo-optee install ta --workspace --target-dir shared
+```
+
+With no selection flags, the anchored Cargo defaults apply (member
+directory builds just that member; a virtual workspace root builds its
+`default-members`, or all members when unset). Library-only members
+are skipped automatically. Run `cargo clean` directly to clean:
+from the workspace root it cleans the whole workspace target.
 
 #### Production/CI Environment
 
@@ -303,15 +337,30 @@ cargo-optee build ca \
   --manifest-path ./host/Cargo.toml \
   --arch aarch64
 
-# Install (implemented: install ta|ca|plugin --target-dir <DIR>)
+# Install (target directory must already exist)
+mkdir -p ./dist
 cargo-optee install ta --target-dir ./dist --manifest-path ./ta/Cargo.toml
 cargo-optee install ca --target-dir ./dist --manifest-path ./host/Cargo.toml
 
-# Clean the crate (implemented: cargo-optee clean [--manifest-path ...])
-cargo-optee clean --manifest-path ./ta/Cargo.toml
+# Clean build artifacts (use cargo directly; cargo-optee has no clean command)
+cargo clean --manifest-path ./ta/Cargo.toml
 ```
 
 ### Build through CLI
+
+All component commands (`build`, `clippy`, and `install`) share these common
+options:
+
+- `--manifest-path <PATH>`: Path to Cargo.toml manifest file
+- `--arch <ARCH>`: Target architecture (`aarch64` or `arm`; default: `aarch64`)
+- `--profile <PROFILE>`: Cargo profile (default: `release`)
+- `--env <KEY=VALUE>`: Environment override for the cargo command (repeatable)
+- `--no-default-features`: Disable default Cargo features
+- `--features <FEATURES>`: Comma-separated custom features to enable
+- `-p, --package <PACKAGE>`: Package to select (repeatable)
+- `--workspace`: Build all workspace members
+- `--exclude <PACKAGE>`: Exclude a package from a `--workspace` build
+  (repeatable; requires `--workspace`)
 
 #### Build Trusted Application (TA)
 
@@ -323,7 +372,7 @@ cargo-optee build ta \
   [--std] \
   [--no-std] \
   [--signing-key <PATH>] \
-  [--debug]
+  [--profile <PROFILE>]
 ```
 
 **Optional:**
@@ -340,8 +389,7 @@ cargo-optee build ta \
 - `--no-std`: Build without std support (mutually exclusive with --std)
 - `--signing-key <PATH>`: Path to signing key (fallback: Cargo.toml metadata,
   then `TA_SIGN_KEY`, then `<ta-dev-kit-dir>/keys/default_ta.pem`)
-- `--debug`: Force a debug build. If omitted, Cargo.toml metadata is used
-  (default: release)
+- `--profile <PROFILE>`: Cargo profile (default: release)
 
 The UUID used for signing and the `<uuid>.ta` name is parsed from the unsigned
 TA ELF (`ta_head.uuid`).
@@ -359,7 +407,7 @@ cargo-optee build ta \
 cargo-optee build ta \
   --ta-dev-kit-dir /opt/optee/export-ta_arm32 \
   --manifest-path ./ta/Cargo.toml \
-  --arch arm
+  --arch arm \
   --no-std
 
 # Build TA with Cargo.toml metadata or TA_DEV_KIT_DIR configuration
@@ -381,7 +429,7 @@ cargo-optee build ca \
   [--optee-client-export <PATH>] \
   [--manifest-path <PATH>] \
   [--arch aarch64|arm] \
-  [--debug]
+  [--profile <PROFILE>]
 ```
 
 **Optional:**
@@ -391,8 +439,7 @@ cargo-optee build ca \
   `OPTEE_CLIENT_EXPORT`.
 - `--manifest-path <PATH>`: Path to Cargo.toml manifest file
 - `--arch <ARCH>`: Target architecture (default: `aarch64`)
-- `--debug`: Force a debug build. If omitted, Cargo.toml metadata is used
-  (default: release)
+- `--profile <PROFILE>`: Cargo profile (default: release)
 
 **Example:**
 ```bash
@@ -418,7 +465,7 @@ cargo-optee build plugin \
   [--optee-client-export <PATH>] \
   [--manifest-path <PATH>] \
   [--arch aarch64|arm] \
-  [--debug]
+  [--profile <PROFILE>]
 ```
 
 **Optional:**
@@ -428,8 +475,7 @@ cargo-optee build plugin \
   `OPTEE_CLIENT_EXPORT`.
 - `--manifest-path <PATH>`: Path to Cargo.toml manifest file
 - `--arch <ARCH>`: Target architecture (default: `aarch64`)
-- `--debug`: Force a debug build. If omitted, Cargo.toml metadata is used
-  (default: release)
+- `--profile <PROFILE>`: Cargo profile (default: release)
 
 The plugin is copied to `<uuid>.plugin.so` using the UUID parsed from the
 dynamic `plugin_method` export.
@@ -471,16 +517,16 @@ cargo-optee clippy ca --manifest-path examples/ca/hello_world-rs/Cargo.toml
 cargo-optee clippy plugin --manifest-path examples/ca/supp_plugin-rs-plugin/Cargo.toml
 ```
 
-Example Makefiles keep the original target split: `make clippy` calls this
-command; `make ta` / `make host` depend on it and then call `build`.
+There are no per-example Makefiles; run cargo-optee directly for a
+single component (see [Workspace selection](#workspace-selection)).
 
-`make install` delegates to `cargo-optee install` for each selected example;
-`STD` / `TARGET_TA` select the std or no-std set. `O`, `bindir`, and `libdir`
-control the installation layout. A component can also be installed with
-`make -C examples/ta/hello_world-rs install INSTALL_DIR=/path/to/destination`.
-`make emulate` uses the same install command with the `ta` or `host` directory
-under `QEMU_HOST_SHARE_DIR`. Makefiles do not infer Cargo artifact paths or
-scan target directories for previously built binaries.
+`cargo xtask examples install` delegates to workspace-wide `cargo-optee install`
+calls; `cargo xtask examples lint` does the same for `cargo-optee clippy`.
+`--std` and `--ta-arch`/`--host-arch` select the std or no-std set, and
+`--out-dir`, `--bindir`, and `--libdir` control the installation layout. For
+emulation, point `--target-dir` at the `ta` or `host` directory under
+`QEMU_HOST_SHARE_DIR`. Neither xtask nor cargo-optee infers Cargo artifact paths
+or scans target directories for previously built binaries.
 
 ### Build through metadata
 
@@ -491,22 +537,23 @@ Configure TA builds in your `Cargo.toml`:
 ```toml
 [package.metadata.optee.ta]
 arch = "aarch64"                    # Target architecture: "aarch64" | "arm" (optional, default: "aarch64")
-debug = false                       # Debug build: true | false (optional, default: false)
 std = false                         # Use std library: true | false (optional, default: false)
-# Architecture-specific configuration (omitted architectures default to null/unsupported)
+# Explicit path or architecture-keyed map
 ta-dev-kit-dir = { aarch64 = "/opt/optee/export-ta_arm64", arm = "/opt/optee/export-ta_arm32" }
+# ta-dev-kit-dir = "/opt/optee/export-ta_arm64"
 signing-key = "/path/to/key.pem"    # optional; else TA_SIGN_KEY, else ta-dev-kit/keys/default_ta.pem
+# env = ["RUSTFLAGS=-C panic=abort -Z unstable-options"]  # optional KEY=VALUE overrides
 ```
 
 **Allowed entries:**
 
 - `arch`: Target architecture (`"aarch64"` or `"arm"`)
-- `debug`: Build in debug mode (`true` or `false`) 
 - `std`: Enable std library support (`true` or `false`)
-- `ta-dev-kit-dir`: Architecture-specific paths to the TA development kit. If
-  omitted, `TA_DEV_KIT_DIR` is used.
+- `ta-dev-kit-dir`: Path to the TA development kit, either a single path or an
+  architecture-keyed map. If omitted, `TA_DEV_KIT_DIR` is used.
 - `signing-key`: Path to signing key file. If omitted, `TA_SIGN_KEY` then
   `<ta-dev-kit-dir>/keys/default_ta.pem`.
+- `env`: List of `KEY=VALUE` environment overrides for the member.
 
 The TA UUID is taken from the TA header after the crate is built.
 
@@ -517,18 +564,19 @@ Configure CA builds in your `Cargo.toml`:
 ```toml
 [package.metadata.optee.ca]
 arch = "aarch64"                    # Target architecture: "aarch64" | "arm" (optional, default: "aarch64")
-debug = false                       # Debug build: true | false (optional, default: false)
 # Architecture-specific configuration
 # if your CA only supports aarch64, you can omit arm
-optee-client-export = { aarch64 = "/opt/optee/export-client_arm64" } 
+optee-client-export = { aarch64 = "/opt/optee/export-client_arm64" }
+# optee-client-export = "/opt/optee/export-client_arm64"
+# env = ["KEY=VALUE"]
 ```
 
 **Allowed entries:**
 
 - `arch`: Target architecture (`"aarch64"` or `"arm"`)
-- `debug`: Build in debug mode (`true` or `false`)
-- `optee-client-export`: Architecture-specific paths to the OP-TEE client
-  export. If omitted, `OPTEE_CLIENT_EXPORT` is used.
+- `optee-client-export`: Path to the OP-TEE client export, either a single path
+  or an architecture-keyed map. If omitted, `OPTEE_CLIENT_EXPORT` is used.
+- `env`: List of `KEY=VALUE` environment overrides for the member.
 
 #### Plugin Metadata
 
@@ -536,18 +584,19 @@ Configure plugin builds in your `Cargo.toml`:
 
 ```toml
 [package.metadata.optee.plugin]
-arch = "aarch64"                    # Target architecture: "aarch64" | "arm" (optional, default: "aarch64")  
-debug = false                       # Debug build: true | false (optional, default: false)
+arch = "aarch64"                    # Target architecture: "aarch64" | "arm" (optional, default: "aarch64")
 # Architecture-specific configuration
 optee-client-export = { aarch64 = "/opt/optee/export-client_arm64", arm = "/opt/optee/export-client_arm32" }
+# optee-client-export = "/opt/optee/export-client_arm64"
+# env = ["KEY=VALUE"]
 ```
 
 **Allowed entries:**
 
 - `arch`: Target architecture (`"aarch64"` or `"arm"`)
-- `debug`: Build in debug mode (`true` or `false`)
-- `optee-client-export`: Architecture-specific paths to OP-TEE client export
-  (falls back to `OPTEE_CLIENT_EXPORT`)
+- `optee-client-export`: Path to the OP-TEE client export, either a single path
+  or an architecture-keyed map (falls back to `OPTEE_CLIENT_EXPORT`).
+- `env`: List of `KEY=VALUE` environment overrides for the member.
 
 The plugin UUID is parsed from the dynamically exported `struct plugin_method`.
 
@@ -558,10 +607,9 @@ The plugin UUID is parsed from the dynamically exported `struct plugin_method`.
 | `build ta` | ✅ Implemented | cargo + strip + sign; aarch64/arm, std/no-std |
 | `build ca` | ✅ Implemented | Supports aarch64/arm |
 | `build plugin` | ✅ Implemented | Supports aarch64/arm, builds shared library plugins |
-| `clippy ta/ca/plugin` | ✅ Implemented | cargo fmt + clippy only |
+| `clippy ta/ca/plugin` | ✅ Implemented | cargo fmt --check + clippy only |
 | `inspect-uuid` | ✅ Implemented | Parse UUID from an unsigned TA ELF or plugin `.so` |
 | `install ta/ca/plugin` | ✅ Implemented | Copy the built artifact to `--target-dir` (cwd-relative) |
-| `clean` | ✅ Implemented | `cargo clean` for one crate (`--manifest-path`) |
 | `new` | ⏳ Planned | Project scaffolding |
 
 -----
@@ -583,11 +631,11 @@ cargo-optee build ta \
 
 **cargo-optee translates to:**
 ```bash
-# cargo-optee does not chdir the process; each command uses current_dir +
-# --manifest-path pointing at the crate.
+# cargo-optee runs cargo with cwd = workspace root and selects the
+# package(s) with -p; no --manifest-path is passed.
 TA_DEV_KIT_DIR=/opt/optee/export-ta_arm64 \
 RUSTFLAGS="-C panic=abort" \
-cargo build --manifest-path ./ta/Cargo.toml --target aarch64-unknown-linux-gnu --release \
+cargo build -p <package> --target aarch64-unknown-linux-gnu --profile release \
   --config target.aarch64-unknown-linux-gnu.linker="aarch64-linux-gnu-gcc"
 
 # 2. Strip (unique tempfile, then discarded after signing)
@@ -617,11 +665,11 @@ cargo-optee build ta \
 **cargo-optee translates to:**
 ```bash
 TA_DEV_KIT_DIR=/opt/optee/export-ta_arm32 \
-RUSTFLAGS="-C panic=abort" \
+RUSTFLAGS="-C panic=abort -Z unstable-options" \
 RUST_TARGET_PATH=/tmp/cargo-optee-XXXXX \
 __CARGO_TESTS_ONLY_SRC_ROOT=/path/to/rust/library \
 cargo -Z build-std=std,panic_abort -Z json-target-spec build \
-  --manifest-path ./ta/Cargo.toml --target arm-unknown-optee --features std --release \
+  -p <package> --target arm-unknown-optee --features std --profile release \
   --config target.arm-unknown-optee.linker="arm-linux-gnueabihf-gcc"
 
 # 2. Strip (unique tempfile)
@@ -638,7 +686,8 @@ python3 /opt/optee/export-ta_arm32/scripts/sign_encrypt.py \
 ```
 
 **Note:** `/tmp/cargo-optee-XXXXX` is a temporary directory containing the
-embedded `arm-unknown-optee.json` target specification.
+embedded `aarch64-unknown-optee.json` and `arm-unknown-optee.json` target
+specifications.
 
 ##### Example 3: Build aarch64 CA (Client Application)
 
@@ -652,13 +701,14 @@ cargo-optee build ca \
 **cargo-optee translates to:**
 ```bash
 OPTEE_CLIENT_EXPORT=/opt/optee/export-client \
-cargo build --manifest-path ./host/Cargo.toml --target aarch64-unknown-linux-gnu --release \
+cargo build -p <package> --target aarch64-unknown-linux-gnu --profile release \
   --config target.aarch64-unknown-linux-gnu.linker="aarch64-linux-gnu-gcc"
 
-# 2. Strip
+# 2. Strip (into a tempfile, published as <binary>.stripped; the
+# cargo-owned artifact is left untouched)
 aarch64-linux-gnu-objcopy --strip-unneeded \
   target/aarch64-unknown-linux-gnu/release/<binary> \
-  target/aarch64-unknown-linux-gnu/release/<binary>
+  target/aarch64-unknown-linux-gnu/release/<binary>.stripped.<unique>
 ```
 
 #### Build Command Convention: Cargo to Low-Level Tools
@@ -690,7 +740,7 @@ ta
 ```bash
 TA_DEV_KIT_DIR=/opt/optee/export-ta_arm64 \
 RUSTFLAGS="-C panic=abort" \
-cargo build --target aarch64-unknown-linux-gnu --release \
+cargo build --target aarch64-unknown-linux-gnu --profile release \
   --config target.aarch64-unknown-linux-gnu.linker="aarch64-linux-gnu-gcc"
 ```
 
