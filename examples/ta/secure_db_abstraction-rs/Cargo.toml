@@ -28,6 +28,9 @@ edition = "2018"
 default = []
 std = ["optee-utee/std"]
 
+[package.metadata.optee.ta]
+std = true
+
 [dependencies]
 proto = { workspace = true }
 optee-utee = { workspace = true, features = ["std"] }
