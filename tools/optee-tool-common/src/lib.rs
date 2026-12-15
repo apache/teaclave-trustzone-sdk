@@ -17,17 +17,43 @@
 
 //! Types shared by the host-side developer tools.
 
-use clap::ValueEnum;
+use std::process::Command;
 use strum::{Display, EnumString};
 
 /// Target architecture.
-#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Display, EnumString)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Display, EnumString)]
 #[strum(ascii_case_insensitive)]
 pub enum Arch {
     /// ARM 64-bit architecture
-    #[strum(serialize = "aarch64", serialize = "arm64")]
+    #[strum(serialize = "arm64", to_string = "aarch64")]
     Aarch64,
     /// ARM 32-bit architecture
-    #[strum(serialize = "arm", serialize = "arm32")]
+    #[strum(serialize = "arm32", to_string = "arm")]
     Arm,
+}
+
+/// A `cargo` command honoring `$CARGO`.
+pub fn cargo_command() -> Command {
+    Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Arch;
+
+    /// Guarantee: Display always renders canonical architecture names.
+    #[test]
+    fn arch_display_uses_canonical_names() {
+        assert_eq!(Arch::Aarch64.to_string(), "aarch64");
+        assert_eq!(Arch::Arm.to_string(), "arm");
+    }
+
+    /// Guarantee: FromStr accepts canonical names and legacy aliases.
+    #[test]
+    fn arch_parsing_accepts_aliases() {
+        assert_eq!("aarch64".parse::<Arch>().unwrap(), Arch::Aarch64);
+        assert_eq!("arm64".parse::<Arch>().unwrap(), Arch::Aarch64);
+        assert_eq!("arm".parse::<Arch>().unwrap(), Arch::Arm);
+        assert_eq!("arm32".parse::<Arch>().unwrap(), Arch::Arm);
+    }
 }

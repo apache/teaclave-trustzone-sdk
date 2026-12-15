@@ -25,5 +25,4 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-clap = { version = "4", features = ["derive"] }
 strum = { version = "0.28", features = ["derive"] }

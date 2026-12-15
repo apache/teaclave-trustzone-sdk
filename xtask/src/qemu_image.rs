@@ -58,7 +58,7 @@ struct NameArgs {
     #[arg(long, value_enum, value_name = "ARCH", default_value = env::consts::ARCH)]
     host_arch: HostArch,
     /// Guest architecture.
-    #[arg(long, value_enum, value_name = "GUEST", default_value_t = Arch::Aarch64)]
+    #[arg(long, value_name = "GUEST", default_value_t = Arch::Aarch64)]
     guest: Arch,
     /// OP-TEE version.
     #[arg(long, value_name = "VERSION", default_value = crate::repo::optee_version())]
@@ -66,11 +66,10 @@ struct NameArgs {
 }
 
 #[derive(clap::ValueEnum, Clone, Copy, strum::Display)]
+#[value(rename_all = "snake")]
+#[strum(serialize_all = "lowercase")]
 enum HostArch {
-    #[value(name = "x86_64")]
-    #[strum(serialize = "x86_64")]
     X86_64,
-    #[strum(serialize = "aarch64")]
     Aarch64,
 }
 
