@@ -50,3 +50,6 @@ optee-utee-build = { path = "../../../../crates/optee-utee-build" }
 [profile.release]
 lto = false
 opt-level = 3
+
+[package.metadata.optee.ta]
+std = true

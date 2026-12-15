@@ -89,9 +89,11 @@ To set up the environment, follow the instructions in the
 
 ### Build
 
-```
-$ cd projects/eth_wallet-rs
-$ make
+From the repository root:
+
+```bash
+cargo-optee build ta --std --manifest-path projects/web3/eth_wallet/ta/Cargo.toml
+cargo-optee build ca --manifest-path projects/web3/eth_wallet/host/Cargo.toml
 ```
 
 ### Run
