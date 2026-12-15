@@ -10,8 +10,8 @@ This guide is a snapshot of repository conventions and workflows. When it confli
 
 - `crates/`: Rust crates for the OP-TEE client and trusted execution environments (TEEs), including tests and system tests.
 - `tools/`: host-side development tools, including `cargo-optee`.
-- `examples/`: examples built through the repository's example Makefile targets.
-- `projects/`: standalone projects with their own build workflows. For example, `projects/web3/eth_wallet` is built separately from `make std-examples`.
+- `examples/`: examples built through `cargo xtask examples`.
+- `projects/`: standalone projects with their own build workflows. For example, `projects/web3/eth_wallet` is built separately from `cargo xtask examples build --std`.
 - `tests/`: QEMU setup, launch, and test scripts.
 - `ci/`: CI helper scripts.
 - `.github/workflows/`: CI workflow definitions.
@@ -215,7 +215,7 @@ To run the CI helper script, execute it from the `ci/` directory because it uses
 Build no-std examples from the repository root:
 
 ```bash
-make no-std-examples -j2
+cargo xtask examples build
 ```
 
 For standard-library examples, configure dependencies and environment in this order:
@@ -224,19 +224,19 @@ For standard-library examples, configure dependencies and environment in this or
 ./setup_std_dependencies.sh
 export STD=y
 source environment
-make std-examples -j2
+cargo xtask examples build --std
 ```
 
-`environment` derives `TARGET_TA` based on `STD`. If it was previously sourced while `STD` was unset or configured for no-std, source it again after setting `STD=y`.
+`environment` derives `TARGET_TA` based on `STD` for the QEMU test harness; `cargo xtask examples` takes `--std` and `--ta-arch`/`--host-arch` explicitly. If it was previously sourced while `STD` was unset or configured for no-std, source it again after setting `STD=y`.
 
-The standalone Ethereum wallet project has its own build path:
+The standalone Ethereum wallet project builds directly with cargo-optee:
 
 ```bash
-cd projects/web3/eth_wallet
-make
+cargo-optee build ta --std --manifest-path projects/web3/eth_wallet/ta/Cargo.toml
+cargo-optee build ca --manifest-path projects/web3/eth_wallet/host/Cargo.toml
 ```
 
-It is not included in `make std-examples`.
+It is not included in `cargo xtask examples build`.
 
 For QEMU runtime testing, inspect the relevant entry points and prerequisites:
 

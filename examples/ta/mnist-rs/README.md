@@ -14,8 +14,11 @@ There are two TAs in the project:
 Separate them as normally training consumes much more resource than performing
 inference, which results in different build settings(memory, concurrency, etc).
 
-Make sure to install them before attempting to use any functions, you can refer
-to the [Makefile](../../Makefile) in the root directory for details.
+Make sure to install them before attempting to use any functions; run
+`cargo xtask examples install` from the repository root (the default no-std set
+includes these examples). See the
+[OP-TEE Rust examples overview](../../../docs/overview-of-optee-rust-examples.md)
+for details.
 
 ## Running the Host
 

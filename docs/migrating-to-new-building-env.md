@@ -24,8 +24,8 @@ code.
 
 We have retained almost the same structure as the original but removed 
 `ta_arm.lds` and `ta_aarch64.lds` from the directory structure. Besides 
-we have some modification on `ta/ta_static.rs`, `ta/build.rs` and all 
-`Makefile`s. (See the explanation in next part). 
+we have some modification on `ta/ta_static.rs`, `ta/build.rs` and the build
+scripts. (See the explanation in next part). 
 
 For example the current `examples/{ca,ta}/acipher-rs/` (the 2024 layout kept
 host / ta / proto under one example directory; examples later split by side):
@@ -67,11 +67,11 @@ examples/ta/proto/               # Shared command IDs and TA UUID
    a. Move linking parameters from the original 
    [`/.cargo/config`](https://github.com/apache/teaclave-trustzone-sdk/blob/master/.cargo/config):
 	This change is primarily designed to accommodate more complex build targets.
-	For standard TAs, the specific build targets are `aarch64-unknown-optee-trustzone` 
-	and `arm-unknown-optee-trustzone`.
+	For standard TAs, the specific build targets are `aarch64-unknown-optee`
+	and `arm-unknown-optee`.
 	For example, in the no-std mode for aarch64, both no-std TAs and CAs are built 
 	with the `aarch64-unknown-linux-gnu` target. However, in std mode, TAs are 
-	built with the `aarch64-unknown-optee-trustzone` target, while CAs remain 
+	built with the `aarch64-unknown-optee` target, while CAs remain
 	built with the `aarch64-unknown-linux-gnu` target.
 	This change allows us to decouple TA's linking parameters from the target, as 
 	they are now defined within TA's `build.rs`.
@@ -85,15 +85,15 @@ examples/ta/proto/               # Shared command IDs and TA UUID
    Set whether you want to build in `STD` mode (`export STD=y`) and the target 
    architecture. `ARCH_HOST` / `ARCH_TA` (`arm` or `aarch64`) are shorthands 
    for `source environment`; it derives `TARGET_{HOST,TA}`, `TA_DEV_KIT_DIR`, 
-   and `OPTEE_CLIENT_EXPORT`. Make talks to cargo-optee from those triples; 
-   cargo-optee owns the cross compiler, crate features, and cargo flags.
+   and `OPTEE_CLIENT_EXPORT`. `cargo xtask examples` takes `--std` and
+   `--ta-arch`/`--host-arch` explicitly; cargo-optee owns the cross compiler,
+   crate features, and cargo flags.
 
-6. **Makefile Polishing**:  
-   a. Top-level Makefile (`examples/Makefile`): Passes `STD` and 
-   `TARGET_{HOST,TA}`. `--arch` is derived from the triple.  
-   b. `examples/ca/Makefile.include`: CA / plugin wrapper around cargo-optee.  
-   c. `examples/ta/Makefile.include`: TA wrapper; `--std` from `STD` or from a 
-   `*-unknown-optee` triple.
+6. **Example builds**:  
+   Build/lint/install/clean through `cargo xtask examples build|lint|install|clean`,
+   which runs workspace-wide cargo-optee invocations according to
+   `metadata.json`; per-crate build settings live in
+   `[package.metadata.optee.*]` in each crate's `Cargo.toml`.
 
 ### Step 1: Migrating Projects
 
@@ -101,8 +101,9 @@ examples/ta/proto/               # Shared command IDs and TA UUID
 If you have developed based on one of our example structures and haven't 
 modified the build scripts mentioned above, you can simply copy a current 
 example and move your code into it.  
-`no_std` and `std` TAs now share `examples/ta/Makefile.include`; `--std` is
-derived from `STD` or from a `*-unknown-optee` triple. Use `hello_world-rs`
+`no_std` and `std` TAs are both built with cargo-optee; std is
+selected per crate via `[package.metadata.optee.ta] std = true` or
+the `--std` flag. Use `hello_world-rs`
 as the `no_std` template and `serde-rs` as the `std` template for application
 code.
 
@@ -146,15 +147,11 @@ sed -i "s/proto::hello_world::/proto::${PROTO_MOD}::/g" \
 # optee-utee / optee-teec, and optee-utee-build to workspace deps like the
 # hello_world template, then port any extra crates from the old manifest.
 
-# Update remaining hello_world-rs names in the CA/TA Cargo.toml and Makefile
+# Update remaining hello_world-rs names in the CA/TA Cargo.toml
 sed -i "s/hello_world-rs/${TARGET_EXAMPLE}/g" \
 ${NEW_PATH}/examples/ca/${TARGET_EXAMPLE}/Cargo.toml
 sed -i "s/hello_world-rs/${TARGET_EXAMPLE}/g" \
-${NEW_PATH}/examples/ca/${TARGET_EXAMPLE}/Makefile
-sed -i "s/hello_world-rs/${TARGET_EXAMPLE}/g" \
 ${NEW_PATH}/examples/ta/${TARGET_EXAMPLE}/Cargo.toml
-sed -i "s/hello_world-rs/${TARGET_EXAMPLE}/g" \
-${NEW_PATH}/examples/ta/${TARGET_EXAMPLE}/Makefile
 ```
 
 #### Case 2: Custom Migration (With Modified Build Scripts)
@@ -181,8 +178,10 @@ manually migrate those files:
    [build.rs diff](https://github.com/apache/teaclave-trustzone-sdk/compare/cd19ac2e1c3cb1a848d5131d4af8138d84be8708..9e3906e9d82f0471e96bf892afe0df37dd90a86e#diff-c07432a8a8ecbc1f00799a2bd008bd8dcbba9d58fd0a9e5815b835e4ed425e86)
 
 5. **Makefiles**:  
-You may have modified some of the Makefiles. Please compare them 
-with the current versions to ensure compatibility:
+Per-package Makefiles have been removed; build through cargo-optee (or
+`cargo xtask examples`). The root Makefile remains only as a compatibility
+shim for OP-TEE's buildroot integration (`make -C optee_rust install`).
+For historical reference, the old files were:
 
 - **For `no_std` builds**:  
    - [Top-level Makefile](https://github.com/apache/teaclave-trustzone-sdk/compare/cd19ac2e1c3cb1a848d5131d4af8138d84be8708..dc1523cbcf6c716213854d9a16d39b8d498a9bb6#diff-df315bfec3c0b8e84c64b31e4450660ea66c33aa833f5b1b9d76250481c15887)  
