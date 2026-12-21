@@ -22,9 +22,7 @@ extern crate alloc;
 
 use optee_utee::prelude::*;
 use optee_utee::{AlgorithmId, DeriveKey};
-use optee_utee::{
-    AttributeId, AttributeMemref, GenericObject, TransientObject, TransientObjectType,
-};
+use optee_utee::{Attribute, AttributeId, GenericObject, TransientObject, TransientObjectType};
 use optee_utee::{ErrorKind, Result};
 use proto::diffie_hellman::{Command, KEY_SIZE};
 
@@ -79,14 +77,13 @@ fn generate_key(dh: &mut DiffieHellman, (p0, p1, p2, p3): &mut ParametersAny<'_>
         .get(KEY_SIZE / 8..)
         .ok_or(ErrorKind::BadParameters)?;
 
-    let attr_prime = AttributeMemref::from_ref(AttributeId::DhPrime, prime_slice);
-    let attr_base = AttributeMemref::from_ref(AttributeId::DhBase, base_slice);
+    let attr_prime = Attribute::from_ref(AttributeId::DhPrime, prime_slice);
+    let attr_base = Attribute::from_ref(AttributeId::DhBase, base_slice);
 
     // Generate key pair
     dh.key = TransientObject::allocate(TransientObjectType::DhKeypair, KEY_SIZE)?;
 
-    dh.key
-        .generate_key(KEY_SIZE, &[attr_prime.into(), attr_base.into()])?;
+    dh.key.generate_key(KEY_SIZE, &[attr_prime, attr_base])?;
     {
         let mut out_buf = vec![0u8; p2.buffer_len()];
         let key_size = dh
@@ -114,12 +111,12 @@ fn derive_key(dh: &mut DiffieHellman, (p0, p1, p2, _): &mut ParametersAny<'_>) -
         p2.as_value_output()?,
     );
     let received = p0.read_to_vec();
-    let received_public = AttributeMemref::from_ref(AttributeId::DhPublicValue, &received);
+    let received_public = Attribute::from_ref(AttributeId::DhPublicValue, &received);
 
     let mut operation = DeriveKey::allocate(AlgorithmId::DhDeriveSharedSecret, KEY_SIZE)?;
     operation.set_key(&dh.key)?;
     let mut derived_key = TransientObject::allocate(TransientObjectType::GenericSecret, KEY_SIZE)?;
-    operation.derive(&[received_public.into()], &mut derived_key);
+    operation.derive(&[received_public], &mut derived_key);
     let mut out_buf = vec![0u8; p1.buffer_len()];
     let key_size = derived_key.ref_attribute(AttributeId::SecretValue, &mut out_buf)?;
     p1.set_output(&out_buf[..key_size])?;

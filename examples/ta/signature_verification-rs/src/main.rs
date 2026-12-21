@@ -21,7 +21,7 @@
 extern crate alloc;
 
 use optee_utee::prelude::*;
-use optee_utee::{AlgorithmId, Asymmetric, AttributeId, AttributeMemref, Digest, OperationMode};
+use optee_utee::{AlgorithmId, Asymmetric, Attribute, AttributeId, Digest, OperationMode};
 use optee_utee::{ErrorKind, Result};
 use optee_utee::{GenericObject, TransientObject, TransientObjectType};
 use proto::signature_verification::Command;
@@ -121,10 +121,10 @@ fn verify((p0, p1, p2, _): &mut ParametersAny<'_>) -> Result<()> {
 
     let mut rsa_pub_key = TransientObject::allocate(TransientObjectType::RsaPublicKey, 2048_usize)?;
 
-    let mod_attr = AttributeMemref::from_ref(AttributeId::RsaModulus, pub_key_mod);
-    let exp_attr = AttributeMemref::from_ref(AttributeId::RsaPublicExponent, pub_key_exp);
+    let mod_attr = Attribute::from_ref(AttributeId::RsaModulus, pub_key_mod);
+    let exp_attr = Attribute::from_ref(AttributeId::RsaPublicExponent, pub_key_exp);
 
-    rsa_pub_key.populate(&[mod_attr.into(), exp_attr.into()])?;
+    rsa_pub_key.populate(&[mod_attr, exp_attr])?;
 
     let mut hash = [0u8; 32];
     let dig = Digest::allocate(AlgorithmId::Sha256)?;

@@ -22,7 +22,7 @@ extern crate alloc;
 
 use optee_utee::prelude::*;
 use optee_utee::{AlgorithmId, OperationMode, AE};
-use optee_utee::{AttributeId, AttributeMemref, TransientObject, TransientObjectType};
+use optee_utee::{Attribute, AttributeId, TransientObject, TransientObjectType};
 use optee_utee::{ErrorKind, Result};
 use proto::authentication::{Command, Mode, AAD_LEN, BUFFER_SIZE, KEY_SIZE, TAG_LEN};
 
@@ -99,8 +99,8 @@ pub fn prepare(ae: &mut AEOp, (p0, p1, p2, p3): &mut ParametersAny<'_>) -> Resul
     ae.op = AE::allocate(AlgorithmId::AesCcm, mode, KEY_SIZE * 8)?;
 
     let mut key_object = TransientObject::allocate(TransientObjectType::Aes, KEY_SIZE * 8)?;
-    let attr = AttributeMemref::from_ref(AttributeId::SecretValue, &key);
-    key_object.populate(&[attr.into()])?;
+    let attr = Attribute::from_ref(AttributeId::SecretValue, &key);
+    key_object.populate(&[attr])?;
     ae.op.set_key(&key_object)?;
     ae.op
         .init(&nonce, TAG_LEN * 8, AAD_LEN, BUFFER_SIZE * PAYLOAD_NUMBER)?;
