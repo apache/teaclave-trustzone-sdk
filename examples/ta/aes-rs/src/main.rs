@@ -24,7 +24,7 @@ use alloc::vec;
 use optee_utee::is_algorithm_supported;
 use optee_utee::prelude::*;
 use optee_utee::{AlgorithmId, Cipher, ElementId, OperationMode};
-use optee_utee::{AttributeId, AttributeMemref, TransientObject, TransientObjectType};
+use optee_utee::{Attribute, AttributeId, TransientObject, TransientObjectType};
 use optee_utee::{ErrorKind, Result};
 use proto::aes::{Algo, Command, KeySize, Mode};
 
@@ -128,8 +128,8 @@ pub fn alloc_resources(aes: &mut AesCipher, (p0, p1, p2, _): &mut ParametersAny<
     )?;
     aes.key_object = TransientObject::allocate(TransientObjectType::Aes, aes.key_size * 8)?;
     let key = vec![0u8; aes.key_size];
-    let attr = AttributeMemref::from_ref(AttributeId::SecretValue, &key);
-    aes.key_object.populate(&[attr.into()])?;
+    let attr = Attribute::from_ref(AttributeId::SecretValue, &key);
+    aes.key_object.populate(&[attr])?;
     aes.cipher.set_key(&aes.key_object)?;
     Ok(())
 }
@@ -142,10 +142,10 @@ pub fn set_aes_key(aes: &mut AesCipher, (p0, _, _, _): &mut ParametersAny<'_>) -
         return Err(ErrorKind::BadParameters.into());
     }
 
-    let attr = AttributeMemref::from_ref(AttributeId::SecretValue, &key);
+    let attr = Attribute::from_ref(AttributeId::SecretValue, &key);
 
     aes.key_object.reset();
-    aes.key_object.populate(&[attr.into()])?;
+    aes.key_object.populate(&[attr])?;
 
     aes.cipher.set_key(&aes.key_object)?;
     Ok(())

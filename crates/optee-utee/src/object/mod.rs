@@ -24,6 +24,7 @@ mod object_info;
 mod persistent_object;
 mod transient_object;
 
+pub(crate) use attribute::raw_slice_ptr;
 pub use attribute::*;
 pub use enum_handle::ObjectEnumHandle;
 pub use generic_object::GenericObject;

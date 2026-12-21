@@ -22,7 +22,7 @@ extern crate alloc;
 
 use optee_utee::prelude::*;
 use optee_utee::{AlgorithmId, Mac};
-use optee_utee::{AttributeId, AttributeMemref, TransientObject, TransientObjectType};
+use optee_utee::{Attribute, AttributeId, TransientObject, TransientObjectType};
 use optee_utee::{ErrorKind, Result};
 use proto::hotp::Command;
 
@@ -123,8 +123,8 @@ pub fn hmac_sha1(hotp: &mut HmacOtp, out: &mut [u8]) -> Result<usize> {
     //KEY size can be larger than hotp.key_len
     let mut tmp_key = hotp.key.to_vec();
     tmp_key.truncate(hotp.key_len);
-    let attr = AttributeMemref::from_ref(AttributeId::SecretValue, &tmp_key);
-    key_object.populate(&[attr.into()])?;
+    let attr = Attribute::from_ref(AttributeId::SecretValue, &tmp_key);
+    key_object.populate(&[attr])?;
     mac.set_key(&key_object)?;
 
     let iv = [0u8; 0];

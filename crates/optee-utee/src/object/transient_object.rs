@@ -15,11 +15,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use alloc::vec::Vec;
-
 use optee_utee_sys as raw;
 
-use super::{Attribute, GenericObject, ObjectHandle};
+use super::{Attribute, GenericObject, ObjectHandle, raw_slice_ptr};
 use crate::{Result, tee_check};
 
 /// Define types of [TransientObject](crate::TransientObject) with
@@ -214,15 +212,15 @@ impl TransientObject {
     /// # use optee_utee::{
     /// #     TransientObject,
     /// #     TransientObjectType,
-    /// #     AttributeMemref,
+    /// #     Attribute,
     /// #     AttributeId,
     /// # };
     /// # fn main() -> optee_utee::Result<()> {
     /// match TransientObject::allocate(TransientObjectType::Aes, 128) {
     ///     Ok(mut object) =>
     ///     {
-    ///         let attrs = [AttributeMemref::from_ref(AttributeId::SecretValue, &[0u8;1]).into()];
-    ///         object.populate(&attrs);
+    ///         let attrs = [Attribute::from_ref(AttributeId::SecretValue, &[0u8;1])];
+    ///         object.populate(&attrs)?;
     ///         Ok(())
     ///     }
     ///     Err(e) => Err(e),
@@ -248,12 +246,11 @@ impl TransientObject {
     /// 5) If the Implementation detects any other error associated with this
     ///    function which is not explicitly associated with a defined return
     ///    code for this function.
-    pub fn populate(&mut self, attrs: &[Attribute]) -> Result<()> {
-        let p: Vec<raw::TEE_Attribute> = attrs.iter().map(|p| p.raw()).collect();
+    pub fn populate(&mut self, attrs: &[Attribute<'_>]) -> Result<()> {
         tee_check(unsafe {
             raw::TEE_PopulateTransientObject(
                 *self.0.as_raw_ref(),
-                p.as_ptr() as _,
+                raw_slice_ptr(attrs),
                 attrs.len() as u32,
             )
         })
@@ -359,14 +356,13 @@ impl TransientObject {
     /// 5) If the Implementation detects any other error associated with this
     ///    function which is not explicitly associated with a defined return
     ///    code for this function.
-    pub fn generate_key(&self, key_size: usize, params: &[Attribute]) -> Result<()> {
-        let p: Vec<raw::TEE_Attribute> = params.iter().map(|p| p.raw()).collect();
+    pub fn generate_key(&self, key_size: usize, params: &[Attribute<'_>]) -> Result<()> {
         tee_check(unsafe {
             raw::TEE_GenerateKey(
                 *self.as_raw_ref(),
                 key_size as u32,
-                p.as_slice().as_ptr() as _,
-                p.len() as u32,
+                raw_slice_ptr(params),
+                params.len() as u32,
             )
         })
     }
@@ -430,5 +426,95 @@ mod tests {
             TransientObject::allocate(TransientObjectType::Aes, 128).expect_err("it should be err");
 
         assert_eq!(err.raw_code(), RETURN_CODE);
+    }
+    fn raw_value_attribute(id: u32, a: u32, b: u32) -> raw::TEE_Attribute {
+        raw::TEE_Attribute {
+            attributeID: id,
+            content: raw::TEE_Attribute__bindgen_ty_1 {
+                value: raw::TEE_Attribute__bindgen_ty_1__bindgen_ty_2 { a, b },
+            },
+        }
+    }
+
+    /// Guarantee: `populate` passes the Attribute slice's descriptor pointer and
+    /// element count directly to TEE_PopulateTransientObject.
+    #[test]
+    fn populate_passes_attribute_slice_pointer_and_count() {
+        let _lock = SERIAL_TEST_LOCK.lock().expect("should get the lock");
+
+        let attrs: [crate::Attribute<'static>; 2] = [
+            unsafe {
+                crate::Attribute::from_raw(raw_value_attribute(
+                    crate::AttributeId::DhPrime as u32,
+                    1,
+                    2,
+                ))
+            },
+            unsafe {
+                crate::Attribute::from_raw(raw_value_attribute(
+                    crate::AttributeId::RsaPssSaltLength as u32,
+                    3,
+                    4,
+                ))
+            },
+        ];
+        let expected_ptr = attrs.as_ptr() as usize;
+        let expected_len = attrs.len() as u32;
+
+        let mut raw_handle = MockHandle::new();
+        let handle = raw_handle.as_handle();
+        let populate = mock_api::TEE_PopulateTransientObject_context();
+        populate
+            .expect()
+            .times(1)
+            .return_once_st(move |obj, ptr, count| {
+                debug_assert_eq!(obj, handle.clone());
+                assert_eq!(ptr as usize, expected_ptr);
+                assert_eq!(count, expected_len);
+                raw::TEE_SUCCESS
+            });
+        let close = mock_api::TEE_CloseObject_context();
+        close.expect().times(1).return_once_st(|_| {});
+
+        let mut object = TransientObject(ObjectHandle::from_raw(handle).unwrap());
+        object.populate(&attrs).expect("populate should succeed");
+    }
+
+    /// Guarantee: `generate_key` passes the Attribute slice's descriptor pointer
+    /// and element count directly to TEE_GenerateKey.
+    #[test]
+    fn generate_key_passes_attribute_slice_pointer_and_count() {
+        let _lock = SERIAL_TEST_LOCK.lock().expect("should get the lock");
+
+        let attrs: [crate::Attribute<'static>; 1] = [unsafe {
+            crate::Attribute::from_raw(raw_value_attribute(
+                crate::AttributeId::DhXBits as u32,
+                256,
+                0,
+            ))
+        }];
+        let expected_ptr = attrs.as_ptr() as usize;
+        let expected_len = attrs.len() as u32;
+
+        let mut raw_handle = MockHandle::new();
+        let handle = raw_handle.as_handle();
+        let generate = mock_api::TEE_GenerateKey_context();
+        generate
+            .expect()
+            .times(1)
+            .return_once_st(move |obj, key_size, params, count| {
+                debug_assert_eq!(obj, handle.clone());
+                assert_eq!(key_size, 2048);
+                assert_eq!(params as usize, expected_ptr);
+                assert_eq!(count, expected_len);
+                raw::TEE_SUCCESS
+            });
+        let close = mock_api::TEE_CloseObject_context();
+        close.expect().times(1).return_once_st(|_| {});
+
+        let object = TransientObject(ObjectHandle::from_raw(handle).unwrap());
+        object
+            .generate_key(2048, &attrs)
+            .expect("generate_key should succeed");
     }
 }

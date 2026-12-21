@@ -21,6 +21,7 @@ use core::{mem, ptr};
 
 use optee_utee_sys as raw;
 
+use crate::object::raw_slice_ptr;
 use crate::{Attribute, ErrorKind, GenericObject, Result, TransientObject, tee_check};
 
 /// Specify one of the available cryptographic operations.
@@ -621,7 +622,7 @@ impl Cipher {
     ///
     /// ``` rust,no_run
     /// # use optee_utee::{Cipher, AlgorithmId, TransientObject, TransientObjectType};
-    /// # use optee_utee::{AttributeMemref, AttributeId, OperationMode};
+    /// # use optee_utee::{Attribute, AttributeId, OperationMode};
     /// # fn main() -> optee_utee::Result<()> {
     /// let iv = [0u8, 16];
     /// let key = [0u8, 16];
@@ -633,8 +634,8 @@ impl Cipher {
     ///         match TransientObject::allocate(TransientObjectType::Aes, 128) {
     ///             Ok(mut object) =>
     ///             {
-    ///                 let attr = AttributeMemref::from_ref(AttributeId::SecretValue, &key);
-    ///                 object.populate(&[attr.into()])?;
+    ///                 let attr = Attribute::from_ref(AttributeId::SecretValue, &key);
+    ///                 object.populate(&[attr])?;
     ///                 operation.set_key(&object)?;
     ///                 operation.init(&iv);
     ///                 operation.update(&src, &mut dest)?;
@@ -868,7 +869,6 @@ impl Mac {
     ///     TransientObject,
     ///     TransientObjectType,
     ///     Attribute,
-    ///     AttributeMemref,
     ///     AttributeId,
     ///     Mac,
     ///     AlgorithmId,
@@ -884,8 +884,8 @@ impl Mac {
     ///         match TransientObject::allocate(TransientObjectType::HmacSha1, key.len() * 8) {
     ///             Err(e) => return Err(e),
     ///             Ok(mut key_object) => {
-    ///                 let attr = AttributeMemref::from_ref(AttributeId::SecretValue, &key);
-    ///                 key_object.populate(&[attr.into()])?;
+    ///                 let attr = Attribute::from_ref(AttributeId::SecretValue, &key);
+    ///                 key_object.populate(&[attr])?;
     ///                 mac.set_key(&key_object)?;
     ///             }
     ///         }
@@ -1118,7 +1118,7 @@ impl AE {
     /// # Example
     ///
     /// ``` rust,no_run
-    /// # use optee_utee::{AE, AlgorithmId, OperationMode, AttributeMemref, AttributeId};
+    /// # use optee_utee::{AE, AlgorithmId, OperationMode, Attribute, AttributeId};
     /// # use optee_utee::{TransientObject, TransientObjectType};
     /// # fn main() -> optee_utee::Result<()> {
     /// let key = [0xa5u8; 16];
@@ -1133,8 +1133,8 @@ impl AE {
     ///     Ok(operation) => {
     ///         match TransientObject::allocate(TransientObjectType::Aes, 128) {
     ///             Ok(mut key_object) => {
-    ///                 let attr = AttributeMemref::from_ref(AttributeId::SecretValue, &key);
-    ///                 key_object.populate(&[attr.into()])?;
+    ///                 let attr = Attribute::from_ref(AttributeId::SecretValue, &key);
+    ///                 key_object.populate(&[attr])?;
     ///                 operation.set_key(&key_object)?;
     ///                 operation.init(&nonce, 128, 16, 32)?;
     ///                 operation.update_aad(&aad);
@@ -1334,14 +1334,13 @@ impl Asymmetric {
     // This function can update output size with short buffer error when buffer is too
     // short, and example acipher utilizes this feature!
     // Define this function as unsafe because we need to return Ok for short buffer error.
-    pub fn encrypt(&self, params: &[Attribute], src: &[u8]) -> Result<Vec<u8>> {
-        let p: Vec<raw::TEE_Attribute> = params.iter().map(|p| p.raw()).collect();
+    pub fn encrypt(&self, params: &[Attribute<'_>], src: &[u8]) -> Result<Vec<u8>> {
         let mut res_size: usize = self.info().key_size() as usize;
         let mut res_vec: Vec<u8> = vec![0u8; res_size];
         tee_check(unsafe {
             raw::TEE_AsymmetricEncrypt(
                 self.handle(),
-                p.as_ptr() as _,
+                raw_slice_ptr(params),
                 params.len() as u32,
                 src.as_ptr() as _,
                 src.len(),
@@ -1373,14 +1372,13 @@ impl Asymmetric {
     /// 2) If no key is programmed in the operation.
     /// 3) Hardware or cryptographic algorithm failure.
     /// 4) If the Implementation detects any other error.
-    pub fn decrypt(&self, params: &[Attribute], src: &[u8]) -> Result<Vec<u8>> {
-        let p: Vec<raw::TEE_Attribute> = params.iter().map(|p| p.raw()).collect();
+    pub fn decrypt(&self, params: &[Attribute<'_>], src: &[u8]) -> Result<Vec<u8>> {
         let mut res_size: usize = self.info().key_size() as usize;
         let mut res_vec: Vec<u8> = vec![0u8; res_size];
         tee_check(unsafe {
             raw::TEE_AsymmetricDecrypt(
                 self.handle(),
-                p.as_ptr() as _,
+                raw_slice_ptr(params),
                 params.len() as u32,
                 src.as_ptr() as _,
                 src.len(),
@@ -1415,16 +1413,15 @@ impl Asymmetric {
     /// 4) If the Implementation detects any other error.
     pub fn sign_digest(
         &self,
-        params: &[Attribute],
+        params: &[Attribute<'_>],
         digest: &[u8],
         signature: &mut [u8],
     ) -> Result<usize> {
-        let p: Vec<raw::TEE_Attribute> = params.iter().map(|p| p.raw()).collect();
         let mut signature_size: usize = signature.len();
         tee_check(unsafe {
             raw::TEE_AsymmetricSignDigest(
                 self.handle(),
-                p.as_ptr() as _,
+                raw_slice_ptr(params),
                 params.len() as u32,
                 digest.as_ptr() as _,
                 digest.len(),
@@ -1458,15 +1455,14 @@ impl Asymmetric {
     /// 4) If the Implementation detects any other error.
     pub fn verify_digest(
         &self,
-        params: &[Attribute],
+        params: &[Attribute<'_>],
         digest: &[u8],
         signature: &[u8],
     ) -> Result<()> {
-        let p: Vec<raw::TEE_Attribute> = params.iter().map(|p| p.raw()).collect();
         tee_check(unsafe {
             raw::TEE_AsymmetricVerifyDigest(
                 self.handle(),
-                p.as_ptr() as _,
+                raw_slice_ptr(params),
                 params.len() as u32,
                 digest.as_ptr() as _,
                 digest.len(),
@@ -1538,16 +1534,16 @@ impl DeriveKey {
     /// # Example
     ///
     /// ``` rust,no_run
-    /// # use optee_utee::{AttributeMemref, AttributeId, TransientObject, TransientObjectType};
+    /// # use optee_utee::{Attribute, AttributeId, TransientObject, TransientObjectType};
     /// # use optee_utee::{DeriveKey, AlgorithmId, GenericObject};
     /// # fn example1() -> optee_utee::Result<()> {
     ///
-    /// let attr_prime = AttributeMemref::from_ref(AttributeId::DhPrime, &[23u8]);
-    /// let attr_base = AttributeMemref::from_ref(AttributeId::DhBase, &[5u8]);
+    /// let attr_prime = Attribute::from_ref(AttributeId::DhPrime, &[23u8]);
+    /// let attr_base = Attribute::from_ref(AttributeId::DhBase, &[5u8]);
     /// let mut public_1 = [0u8; 32];
     /// match TransientObject::allocate(TransientObjectType::DhKeypair, 256) {
     ///     Ok(key_pair_1) => {
-    ///         key_pair_1.generate_key(256, &[attr_prime.into(), attr_base.into()])?;
+    ///         key_pair_1.generate_key(256, &[attr_prime, attr_base])?;
     ///         key_pair_1.ref_attribute(AttributeId::DhPublicValue, &mut public_1)?;
     ///         Ok(())
     ///     }
@@ -1558,19 +1554,19 @@ impl DeriveKey {
     /// # fn example2() -> optee_utee::Result<()> {
     /// # let mut public_1 = [0u8; 32];
     ///
-    /// let attr_prime = AttributeMemref::from_ref(AttributeId::DhPrime, &[23u8]);
-    /// let attr_base = AttributeMemref::from_ref(AttributeId::DhBase, &[5u8]);
+    /// let attr_prime = Attribute::from_ref(AttributeId::DhPrime, &[23u8]);
+    /// let attr_base = Attribute::from_ref(AttributeId::DhBase, &[5u8]);
     /// match TransientObject::allocate(TransientObjectType::DhKeypair, 256) {
     ///     Ok(key_pair_2) => {
-    ///         key_pair_2.generate_key(256, &[attr_prime.into(), attr_base.into()])?;
+    ///         key_pair_2.generate_key(256, &[attr_prime, attr_base])?;
     ///         match DeriveKey::allocate(AlgorithmId::DhDeriveSharedSecret, 256) {
     ///             Ok(mut operation) => {
     ///                 operation.set_key(&key_pair_2)?;
     ///                 match TransientObject::allocate(TransientObjectType::GenericSecret, 256) {
     ///                     // Derived key is saved as an transient object
     ///                     Ok(mut derived_key) => {
-    ///                         let attr_public = AttributeMemref::from_ref(AttributeId::DhPublicValue, &public_1);
-    ///                         operation.derive(&[attr_public.into()], &mut derived_key);
+    ///                         let attr_public = Attribute::from_ref(AttributeId::DhPublicValue, &public_1);
+    ///                         operation.derive(&[attr_public], &mut derived_key);
     ///                         // ...
     ///                         Ok(())
     ///                     }
@@ -1592,12 +1588,11 @@ impl DeriveKey {
     /// 3) If no key is programmed in the operation.
     /// 4) Hardware or cryptographic algorithm failure.
     /// 5) If the Implementation detects any other error.
-    pub fn derive(&self, params: &[Attribute], object: &mut TransientObject) {
-        let p: Vec<raw::TEE_Attribute> = params.iter().map(|p| p.raw()).collect();
+    pub fn derive(&self, params: &[Attribute<'_>], object: &mut TransientObject) {
         unsafe {
             raw::TEE_DeriveKey(
                 self.handle(),
-                p.as_ptr() as _,
+                raw_slice_ptr(params),
                 params.len() as u32,
                 *object.as_raw_ref(),
             )
