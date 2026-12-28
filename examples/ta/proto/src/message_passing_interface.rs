@@ -18,10 +18,10 @@
 extern crate alloc;
 
 use alloc::string::String;
-use num_enum::FromPrimitive;
+use num_enum::{FromPrimitive, IntoPrimitive};
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, FromPrimitive, Debug, Copy, Clone)]
+#[derive(Serialize, Deserialize, FromPrimitive, IntoPrimitive, Debug, Copy, Clone)]
 #[repr(u32)]
 pub enum Command {
     Hello,
