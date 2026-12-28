@@ -15,4 +15,12 @@
 // specific language governing permissions and limitations
 // under the License.
 
+use num_enum::{IntoPrimitive, TryFromPrimitive};
+
+#[derive(Debug, TryFromPrimitive, IntoPrimitive)]
+#[repr(u32)]
+pub enum Command {
+    Infer,
+}
+
 pub const UUID: &str = "ff09aa8a-fbb9-4734-ae8c-d7cd1a3f6744";
