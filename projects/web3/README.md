@@ -21,7 +21,7 @@ technologies are employed.
 
 ## Basic Web3 Wallet
 
-**AVAILABLE** in [eth-wallet/](./eth-wallet)
+**AVAILABLE** in [eth_wallet/](./eth_wallet)
 
 A wallet abstraction featuring key functionalities like secure key management
 and transaction signing. The key management includes secure seed generation,
