@@ -116,6 +116,13 @@ Do not report a check as passed based only on reading its configuration or reaso
 - The guarantee must match the assertions and test setup. Update it when the test's behavior changes.
 - Prefer tests that verify observable behavior, boundary conditions, failure paths, and resource lifecycle semantics.
 - Add focused regression tests for changed behavior, particularly when modifying shared code or error paths.
+- Do not create executable scripts or binaries directly from a test process and
+  immediately run them while other tests may run in parallel. On Linux, a child
+  forked by another test thread can inherit the writable descriptor and cause
+  `execve` to fail with `ETXTBSY`. Write or copy test executables from a
+  short-lived child process instead (for example, `cargo-optee`'s
+  `test_support::write_script`), rather than hiding the race with serialized
+  tests.
 
 ## 7. Formatting and Linting
 
