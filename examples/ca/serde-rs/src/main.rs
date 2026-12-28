@@ -15,16 +15,18 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamTmpRef, Session, Uuid};
+use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamTmpRefOutput, Session, Uuid};
 use proto::serde::{Command, Point, UUID};
 
 fn serde(session: &mut Session) -> optee_teec::Result<()> {
     let mut buffer = [0u8; 128];
-    let p0 = ParamTmpRef::new_output(&mut buffer);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let updated_size = {
+        let p0 = ParamTmpRefOutput::new(&mut buffer);
+        let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::DefaultOp as u32, &mut operation)?;
-    let updated_size = operation.parameters().0.updated_size();
+        let (updated_size, _, _, _) = session.invoke(Command::DefaultOp, operation)?;
+        updated_size
+    };
 
     let p: Point = serde_json::from_slice(&buffer[..updated_size]).map_err(|e| {
         eprintln!("Failed to deserialize point: {}", e);

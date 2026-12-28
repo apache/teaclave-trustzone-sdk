@@ -18,8 +18,8 @@
 use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::thread;
 
-use optee_teec::{Context, ErrorKind, Operation, ParamType, Session, Uuid};
-use optee_teec::{ParamNone, ParamTmpRef, ParamValue};
+use optee_teec::ParamNone;
+use optee_teec::{Context, ErrorKind, Operation, ParamTmpRefInput, ParamValueInput, Session, Uuid};
 use proto::tcp_client::{Command, IpVersion, UUID};
 
 fn tcp_client(
@@ -32,14 +32,13 @@ fn tcp_client(
     println!("Test on: {}", address);
 
     let http_data = format!("GET / HTTP/1.0\r\nHost: {}\r\n\r\n", host_name);
-    let mut operation = Operation::new(
-        0,
-        ParamTmpRef::new_input(address.as_bytes()),
-        ParamValue::new(port as u32, ip_version as u32, ParamType::ValueInput),
-        ParamTmpRef::new_input(http_data.as_bytes()),
+    let operation = Operation::new(
+        ParamTmpRefInput::new(address.as_bytes()),
+        ParamValueInput::new(port as u32, ip_version as u32),
+        ParamTmpRefInput::new(http_data.as_bytes()),
         ParamNone,
     );
-    session.invoke_command(Command::Start as u32, &mut operation)?;
+    session.invoke(Command::Start, operation)?;
 
     println!("Success");
     Ok(())

@@ -15,7 +15,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamTmpRef, Session, Uuid};
+use optee_teec::{
+    ConnectionMethods, Context, ErrorKind, Operation, ParamNone, ParamTmpRefInput,
+    ParamTmpRefOutput, Session, Uuid,
+};
 use proto::mnist::{inference, train, Image};
 
 const MAX_OUTPUT_SERIALIZE_SIZE: usize = 1024;
@@ -32,32 +35,29 @@ impl TrainerTaConnector {
             println!("parse uuid \"{}\" failed due to: {:?}", train::UUID, err);
             ErrorKind::BadParameters
         })?;
-        let mut op = Operation::new(
-            0,
-            ParamTmpRef::new_input(bytes.as_slice()),
+        let op = Operation::new(
+            ParamTmpRefInput::new(bytes.as_slice()),
             ParamNone,
             ParamNone,
             ParamNone,
         );
 
-        Ok(Self {
-            sess: ctx.open_session_with_operation(uuid, &mut op)?,
-        })
+        let (sess, _) =
+            ctx.open_session_with_operation(uuid, ConnectionMethods::LoginPublic, op)?;
+        Ok(Self { sess })
     }
     pub fn train(&mut self, images: &[Image], labels: &[u8]) -> optee_teec::Result<train::Output> {
         let mut buffer = vec![0_u8; MAX_OUTPUT_SERIALIZE_SIZE];
         let images = bytemuck::cast_slice(images);
         let size = {
-            let mut op = Operation::new(
-                0,
-                ParamTmpRef::new_input(images),
-                ParamTmpRef::new_input(labels),
-                ParamTmpRef::new_output(&mut buffer),
+            let op = Operation::new(
+                ParamTmpRefInput::new(images),
+                ParamTmpRefInput::new(labels),
+                ParamTmpRefOutput::new(&mut buffer),
                 ParamNone,
             );
-            self.sess
-                .invoke_command(train::Command::Train as u32, &mut op)?;
-            op.parameters().2.updated_size()
+            let (_, _, size, _) = self.sess.invoke(train::Command::Train, op)?;
+            size
         };
         let result = serde_json::from_slice(&buffer[0..size]).map_err(|err| {
             println!("proto error: {err:?}");
@@ -69,16 +69,14 @@ impl TrainerTaConnector {
         let mut buffer = vec![0_u8; MAX_OUTPUT_SERIALIZE_SIZE];
         let images = bytemuck::cast_slice(images);
         let size = {
-            let mut op = Operation::new(
-                0,
-                ParamTmpRef::new_input(images),
-                ParamTmpRef::new_input(labels),
-                ParamTmpRef::new_output(&mut buffer),
+            let op = Operation::new(
+                ParamTmpRefInput::new(images),
+                ParamTmpRefInput::new(labels),
+                ParamTmpRefOutput::new(&mut buffer),
                 ParamNone,
             );
-            self.sess
-                .invoke_command(train::Command::Valid as u32, &mut op)?;
-            op.parameters().2.updated_size()
+            let (_, _, size, _) = self.sess.invoke(train::Command::Valid, op)?;
+            size
         };
         let result = serde_json::from_slice(&buffer[0..size]).map_err(|err| {
             println!("proto error: {err:?}");
@@ -90,16 +88,14 @@ impl TrainerTaConnector {
     pub fn export(&mut self) -> optee_teec::Result<Vec<u8>> {
         let mut buffer = vec![0_u8; MAX_MODEL_RECORD_SIZE];
         let size = {
-            let mut op = Operation::new(
-                0,
-                ParamTmpRef::new_output(&mut buffer),
+            let op = Operation::new(
+                ParamTmpRefOutput::new(&mut buffer),
                 ParamNone,
                 ParamNone,
                 ParamNone,
             );
-            self.sess
-                .invoke_command(train::Command::Export as u32, &mut op)?;
-            op.parameters().0.updated_size()
+            let (size, _, _, _) = self.sess.invoke(train::Command::Export, op)?;
+            size
         };
         buffer.resize(size, 0);
         Ok(buffer)
@@ -120,30 +116,28 @@ impl InferenceTaConnector {
             );
             ErrorKind::BadParameters
         })?;
-        let mut op = Operation::new(
-            0,
-            ParamTmpRef::new_input(record),
+        let op = Operation::new(
+            ParamTmpRefInput::new(record),
             ParamNone,
             ParamNone,
             ParamNone,
         );
 
-        Ok(Self {
-            sess: ctx.open_session_with_operation(uuid, &mut op)?,
-        })
+        let (sess, _) =
+            ctx.open_session_with_operation(uuid, ConnectionMethods::LoginPublic, op)?;
+        Ok(Self { sess })
     }
     pub fn infer_batch(&mut self, images: &[Image]) -> optee_teec::Result<Vec<u8>> {
         let mut output = vec![0_u8; images.len()];
         let size = {
-            let mut op = Operation::new(
-                0,
-                ParamTmpRef::new_input(bytemuck::cast_slice(images)),
-                ParamTmpRef::new_output(&mut output),
+            let op = Operation::new(
+                ParamTmpRefInput::new(bytemuck::cast_slice(images)),
+                ParamTmpRefOutput::new(&mut output),
                 ParamNone,
                 ParamNone,
             );
-            self.sess.invoke_command(0, &mut op)?;
-            op.parameters().1.updated_size()
+            let (_, size, _, _) = self.sess.invoke(inference::Command::Infer, op)?;
+            size
         };
 
         if output.len() != size {

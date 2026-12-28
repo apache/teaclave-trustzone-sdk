@@ -15,17 +15,17 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamTmpRef, Session, Uuid};
+use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamTmpRefInput, Session, Uuid};
 use proto::supp_plugin::{Command, TA_UUID};
 
 fn ping_ta(session: &mut Session) -> optee_teec::Result<()> {
     let test_data = [0x36u8; 10];
-    let p0 = ParamTmpRef::new_input(&test_data);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(&test_data);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
     println!("-*Work logic: host -> TA -> plugin*-");
     println!("*host*: send value {:?} to ta", test_data);
-    session.invoke_command(Command::Ping as u32, &mut operation)?;
+    session.invoke(Command::Ping, operation)?;
     println!("*host*: invoke commmand finished");
 
     Ok(())

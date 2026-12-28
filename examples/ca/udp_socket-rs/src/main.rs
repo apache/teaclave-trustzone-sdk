@@ -18,7 +18,7 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6, UdpSo
 use std::thread;
 
 use optee_teec::{Context, ErrorKind, Operation, Result, Uuid};
-use optee_teec::{ParamNone, ParamTmpRef, ParamValue};
+use optee_teec::{ParamNone, ParamTmpRefInput, ParamValueInput};
 use proto::udp_socket::{Command, IpVersion, UUID};
 
 fn udp_socket(ip_version: IpVersion) -> Result<()> {
@@ -43,18 +43,13 @@ fn udp_socket(ip_version: IpVersion) -> Result<()> {
 
         let ip = local_addr.ip().to_string();
         let port = local_addr.port();
-        let mut operation = Operation::new(
-            0,
-            ParamTmpRef::new_input(ip.as_bytes()),
-            ParamValue::new(
-                port as u32,
-                ip_version as u32,
-                optee_teec::ParamType::ValueInput,
-            ),
+        let operation = Operation::new(
+            ParamTmpRefInput::new(ip.as_bytes()),
+            ParamValueInput::new(port as u32, ip_version as u32),
             ParamNone,
             ParamNone,
         );
-        session.invoke_command(Command::Start as u32, &mut operation)?;
+        session.invoke(Command::Start, operation)?;
         Ok(())
     });
 

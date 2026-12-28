@@ -16,7 +16,7 @@
 // under the License.
 
 use optee_teec::{Context, ErrorKind, Operation, Session, Uuid};
-use optee_teec::{ParamNone, ParamTmpRef, ParamType, ParamValue};
+use optee_teec::{ParamNone, ParamTmpRefInput, ParamTmpRefOutput, ParamValueInput};
 use proto::tls_server::{Command, UUID};
 use std::io::Read;
 use std::io::Write;
@@ -52,16 +52,16 @@ fn main() -> optee_teec::Result<()> {
 }
 
 fn new_tls_session(ta_session: &mut Session, session_id: u32) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(session_id, 0, ParamType::ValueInput);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
-    ta_session.invoke_command(Command::NewTlsSession as u32, &mut operation)?;
+    let p0 = ParamValueInput::new(session_id, 0);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
+    ta_session.invoke(Command::NewTlsSession, operation)?;
     Ok(())
 }
 
 fn close_tls_session(ta_session: &mut Session, session_id: u32) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(session_id, 0, ParamType::ValueInput);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
-    ta_session.invoke_command(Command::CloseTlsSession as u32, &mut operation)?;
+    let p0 = ParamValueInput::new(session_id, 0);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
+    ta_session.invoke(Command::CloseTlsSession, operation)?;
     Ok(())
 }
 
@@ -70,10 +70,10 @@ fn do_tls_read(
     session_id: u32,
     buf: &mut [u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(session_id, 0, ParamType::ValueInput);
-    let p1 = ParamTmpRef::new_input(buf);
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
-    ta_session.invoke_command(Command::DoTlsRead as u32, &mut operation)?;
+    let p0 = ParamValueInput::new(session_id, 0);
+    let p1 = ParamTmpRefInput::new(buf);
+    let operation = Operation::new(p0, p1, ParamNone, ParamNone);
+    ta_session.invoke(Command::DoTlsRead, operation)?;
     Ok(())
 }
 
@@ -82,11 +82,16 @@ fn do_tls_write(
     session_id: u32,
     buf: &mut [u8],
 ) -> optee_teec::Result<usize> {
-    let p0 = ParamValue::new(session_id, 0, ParamType::ValueInput);
-    let p1 = ParamTmpRef::new_output(buf);
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
-    ta_session.invoke_command(Command::DoTlsWrite as u32, &mut operation)?;
-    Ok(operation.parameters().1.updated_size())
+    let (_, size, _, _) = {
+        let operation = Operation::new(
+            ParamValueInput::new(session_id, 0),
+            ParamTmpRefOutput::new(buf),
+            ParamNone,
+            ParamNone,
+        );
+        ta_session.invoke(Command::DoTlsWrite, operation)?
+    };
+    Ok(size)
 }
 
 fn handle_client(

@@ -15,7 +15,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, Operation, ParamNone, ParamTmpRef, Session, Uuid};
+use optee_teec::{
+    Context, Operation, ParamNone, ParamTmpRefInput, ParamTmpRefOutput, Session, Uuid,
+};
 use proto::signature_verification::{Command, UUID};
 
 const PUBLIC_KEY_SIZE: usize = 259;
@@ -27,13 +29,13 @@ fn sign(
     public_key: &mut [u8],
     signature: &mut [u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(message);
-    let p1 = ParamTmpRef::new_output(public_key);
-    let p2 = ParamTmpRef::new_output(signature);
+    let p0 = ParamTmpRefInput::new(message);
+    let p1 = ParamTmpRefOutput::new(public_key);
+    let p2 = ParamTmpRefOutput::new(signature);
 
-    let mut operation = Operation::new(0, p0, p1, p2, ParamNone);
+    let operation = Operation::new(p0, p1, p2, ParamNone);
 
-    session.invoke_command(Command::Sign as u32, &mut operation)?;
+    session.invoke(Command::Sign, operation)?;
 
     Ok(())
 }
@@ -44,13 +46,13 @@ fn verify(
     public_key: &[u8],
     signature: &[u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(message);
-    let p1 = ParamTmpRef::new_input(public_key);
-    let p2 = ParamTmpRef::new_input(signature);
+    let p0 = ParamTmpRefInput::new(message);
+    let p1 = ParamTmpRefInput::new(public_key);
+    let p2 = ParamTmpRefInput::new(signature);
 
-    let mut operation = Operation::new(0, p0, p1, p2, ParamNone);
+    let operation = Operation::new(p0, p1, p2, ParamNone);
 
-    session.invoke_command(Command::Verify as u32, &mut operation)?;
+    session.invoke(Command::Verify, operation)?;
 
     Ok(())
 }

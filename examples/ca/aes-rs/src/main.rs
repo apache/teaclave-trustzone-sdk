@@ -16,7 +16,8 @@
 // under the License.
 
 use optee_teec::{
-    Context, Operation, ParamNone, ParamTmpRef, ParamType, ParamValue, Session, Uuid,
+    Context, Operation, ParamNone, ParamTmpRefInput, ParamTmpRefOutput, ParamValueInput, Session,
+    Uuid,
 };
 use proto::aes::{Algo, Command, KeySize, Mode, UUID};
 
@@ -33,29 +34,29 @@ fn prepare_aes(session: &mut Session, encode: i8) -> optee_teec::Result<()> {
     } else {
         Mode::Decode as u32
     };
-    let p0 = ParamValue::new(Algo::CTR as u32, 0, ParamType::ValueInput);
-    let p1 = ParamValue::new(KeySize::Bit128 as u32, 0, ParamType::ValueInput);
-    let p2 = ParamValue::new(p2_value, 0, ParamType::ValueInput);
-    let mut operation = Operation::new(0, p0, p1, p2, ParamNone);
+    let p0 = ParamValueInput::new(Algo::CTR as u32, 0);
+    let p1 = ParamValueInput::new(KeySize::Bit128 as u32, 0);
+    let p2 = ParamValueInput::new(p2_value, 0);
+    let operation = Operation::new(p0, p1, p2, ParamNone);
 
-    session.invoke_command(Command::Prepare as u32, &mut operation)?;
+    session.invoke(Command::Prepare, operation)?;
 
     Ok(())
 }
 
 fn set_key(session: &mut Session, key: &[u8]) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(key);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(key);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::SetKey as u32, &mut operation)?;
+    session.invoke(Command::SetKey, operation)?;
 
     Ok(())
 }
 
 fn set_iv(session: &mut Session, iv: &[u8]) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(iv);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
-    session.invoke_command(Command::SetIV as u32, &mut operation)?;
+    let p0 = ParamTmpRefInput::new(iv);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
+    session.invoke(Command::SetIV, operation)?;
 
     Ok(())
 }
@@ -65,11 +66,11 @@ fn cipher_buffer(
     intext: &[u8],
     outtext: &mut [u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(intext);
-    let p1 = ParamTmpRef::new_output(outtext);
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(intext);
+    let p1 = ParamTmpRefOutput::new(outtext);
+    let operation = Operation::new(p0, p1, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Cipher as u32, &mut operation)?;
+    session.invoke(Command::Cipher, operation)?;
 
     Ok(())
 }

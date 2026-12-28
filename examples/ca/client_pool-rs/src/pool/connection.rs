@@ -15,8 +15,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, Error, ErrorKind, ErrorOrigin, Operation, Param, Session, Uuid};
-use optee_teec::{ParamNone, ParamTmpRef, ParamType, ParamValue};
+use optee_teec::{
+    ConnectionMethods, Context, Error, ErrorKind, ErrorOrigin, Operation, Parameter, Session, Uuid,
+};
+use optee_teec::{ParamNone, ParamTmpRefOutput, ParamValueInput};
 use proto::client_pool::Command;
 
 pub struct Connection {
@@ -28,15 +30,14 @@ pub struct Connection {
 impl Connection {
     pub fn new(ctx: &Context, uuid: Uuid) -> optee_teec::Result<Self> {
         let mut identity = [0_u8; proto::client_pool::IDENTITY_SIZE];
-        let session = {
-            let mut operation = Operation::new(
-                0,
-                ParamTmpRef::new_output(&mut identity),
+        let (session, _) = {
+            let operation = Operation::new(
+                ParamTmpRefOutput::new(&mut identity),
                 ParamNone,
                 ParamNone,
                 ParamNone,
             );
-            ctx.open_session_with_operation(uuid, &mut operation)?
+            ctx.open_session_with_operation(uuid, ConnectionMethods::LoginPublic, operation)?
         };
         Ok(Connection {
             session,
@@ -45,12 +46,12 @@ impl Connection {
         })
     }
 
-    pub fn invoke_command<A: Param, B: Param, C: Param, D: Param>(
+    pub fn invoke_command<A: Parameter, B: Parameter, C: Parameter, D: Parameter>(
         &mut self,
-        command_id: u32,
-        operation: &mut Operation<A, B, C, D>,
+        command_id: impl Into<u32>,
+        operation: Operation<A, B, C, D>,
     ) -> optee_teec::Result<()> {
-        let result = self.session.invoke_command(command_id, operation);
+        let result = self.session.invoke(command_id, operation).map(|_| ());
         self.last_err = result.clone().err();
         result
     }
@@ -83,12 +84,11 @@ impl Connection {
 }
 
 pub fn tee_wait(session: &mut Connection, milliseconds: u32) -> optee_teec::Result<()> {
-    let mut operation = Operation::new(
-        Command::Sleep as u32,
-        ParamValue::new(milliseconds, 0, ParamType::ValueInput),
+    let operation = Operation::new(
+        ParamValueInput::new(milliseconds, 0),
         ParamNone,
         ParamNone,
         ParamNone,
     );
-    session.invoke_command(0, &mut operation)
+    session.invoke_command(Command::Sleep, operation)
 }

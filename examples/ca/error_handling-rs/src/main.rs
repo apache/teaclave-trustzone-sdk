@@ -30,22 +30,30 @@ fn test_error_handling() -> Result<()> {
     let ctx = Context::new()?;
     let uuid = Uuid::parse_str(UUID)?;
     let mut session = ctx.open_session(uuid)?;
-    let mut operation = Operation::new(0, ParamNone, ParamNone, ParamNone, ParamNone);
 
     // Test successful invocation return Ok().
     session
-        .invoke_command(Command::ReturnSuccess as u32, &mut operation)
+        .invoke(
+            Command::ReturnSuccess,
+            Operation::new(ParamNone, ParamNone, ParamNone, ParamNone),
+        )
         .expect("success");
 
     // Test error invocation returns the requested error.
     let e = session
-        .invoke_command(Command::ReturnGenericError as u32, &mut operation)
+        .invoke(
+            Command::ReturnGenericError,
+            Operation::new(ParamNone, ParamNone, ParamNone, ParamNone),
+        )
         .expect_err("generic error");
     assert_eq!(e.kind(), ErrorKind::Generic);
 
     // Test repeated error invocation also returns the requested error.
     let e = session
-        .invoke_command(Command::ReturnGenericError as u32, &mut operation)
+        .invoke(
+            Command::ReturnGenericError,
+            Operation::new(ParamNone, ParamNone, ParamNone, ParamNone),
+        )
         .expect_err("generic error");
     assert_eq!(e.kind(), ErrorKind::Generic);
 
