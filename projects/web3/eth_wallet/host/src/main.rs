@@ -18,8 +18,8 @@
 mod cli;
 mod tests;
 
-use optee_teec::{Context, Operation, Uuid};
-use optee_teec::{ParamNone, ParamTmpRef};
+use optee_teec::{Context, Operation, OperationError, Uuid};
+use optee_teec::{ParamNone, ParamTmpRefInput, ParamTmpRefOutput};
 
 use anyhow::Result;
 use structopt::StructOpt;
@@ -33,24 +33,29 @@ fn invoke_command(command: proto::Command, input: &[u8]) -> optee_teec::Result<V
     let mut session = ctx.open_session(uuid)?;
 
     println!("CA: command: {:?}", command);
-    // input buffer
-    let p0 = ParamTmpRef::new_input(input);
     // output buffer
     let mut output = vec![0u8; OUTPUT_MAX_SIZE];
-    let p1 = ParamTmpRef::new_output(output.as_mut_slice());
+    let result = {
+        // input buffer
+        let p0 = ParamTmpRefInput::new(input);
+        // output buffer
+        let p1 = ParamTmpRefOutput::new(output.as_mut_slice());
 
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
-    match session.invoke_command(command as u32, &mut operation) {
-        Ok(()) => {
+        let operation = Operation::new(p0, p1, ParamNone, ParamNone);
+        session.invoke_with_error_outputs(command, operation)
+    };
+    match result {
+        Ok((_, output_len, _, _)) => {
             println!("CA: invoke_command success");
-            let output_len = operation.parameters().1.updated_size();
             Ok(output[..output_len].to_vec())
         }
-        Err(e) => {
-            let output_len = operation.parameters().1.updated_size();
-            let err_message = String::from_utf8_lossy(&output[..output_len]);
-            println!("CA: invoke_command failed: {:?}", err_message);
-            Err(e)
+        Err(OperationError {
+            error,
+            outputs: (_, reported_size, _, _),
+        }) => {
+            let err_message = String::from_utf8_lossy(&output[..reported_size.0]);
+            println!("CA: invoke_command failed: {:?}: {:?}", error, err_message);
+            Err(error)
         }
     }
 }
