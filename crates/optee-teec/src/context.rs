@@ -16,7 +16,8 @@
 // under the License.
 
 use crate::{
-    ConnectionMethods, Operation, Param, ParamNone, Result, Session, Uuid, raw, teec_check,
+    ConnectionMethods, Error, Operation, ParamNone, Parameter, Result, Session, SessionOpenResult,
+    Uuid, raw, teec_check,
 };
 use std::{
     ptr,
@@ -67,6 +68,10 @@ impl Context {
 
     /// Opens a new session with the specified trusted application.
     ///
+    /// This is a convenience wrapper around
+    /// [`Context::open_session_with_operation`] using
+    /// `ConnectionMethods::LoginPublic` and no initial operation.
+    ///
     /// The target trusted application is specified by `uuid`.
     ///
     /// # Examples
@@ -85,27 +90,26 @@ impl Context {
     /// }
     /// ```
     pub fn open_session(&self, uuid: Uuid) -> Result<Session> {
-        self.open_session_with_login(uuid, ConnectionMethods::LoginPublic)
-    }
-
-    pub fn open_session_with_login(&self, uuid: Uuid, login: ConnectionMethods) -> Result<Session> {
-        Session::new(
-            self,
+        self.open_session_with_operation(
             uuid,
-            login,
-            None::<&mut Operation<ParamNone, ParamNone, ParamNone, ParamNone>>,
+            ConnectionMethods::LoginPublic,
+            Operation::new(ParamNone, ParamNone, ParamNone, ParamNone),
         )
+        .map(|(session, _)| session)
+        .map_err(Error::from)
     }
 
-    /// Opens a new session with the specified trusted application, pass some
-    /// parameters to TA by an operation.
+    /// Opens a new session with the specified trusted application using the
+    /// given login method and operation parameters.
     ///
     /// The target trusted application is specified by `uuid`.
     ///
     /// # Examples
     ///
     /// ``` no_run
-    /// use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamType, ParamValue, Uuid};
+    /// use optee_teec::{
+    ///     ConnectionMethods, Context, ErrorKind, Operation, ParamNone, ParamValueInout, Uuid,
+    /// };
     ///
     /// fn main() -> optee_teec::Result<()> {
     ///     let ctx = Context::new()?;
@@ -113,18 +117,20 @@ impl Context {
     ///         println!("bad uuid: {:?}", err);
     ///         ErrorKind::BadParameters
     ///     })?;
-    ///     let p0 = ParamValue::new(42, 0, ParamType::ValueInout);
-    ///     let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
-    ///     let session = ctx.open_session_with_operation(uuid, &mut operation)?;
+    ///     let p0 = ParamValueInout::new(42, 0);
+    ///     let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
+    ///     let (_session, _outputs) =
+    ///         ctx.open_session_with_operation(uuid, ConnectionMethods::LoginPublic, operation)?;
     ///     Ok(())
     /// }
     /// ```
-    pub fn open_session_with_operation<A: Param, B: Param, C: Param, D: Param>(
+    pub fn open_session_with_operation<A: Parameter, B: Parameter, C: Parameter, D: Parameter>(
         &self,
         uuid: Uuid,
-        operation: &mut Operation<A, B, C, D>,
-    ) -> Result<Session> {
-        Session::new(self, uuid, ConnectionMethods::LoginPublic, Some(operation))
+        login: ConnectionMethods,
+        operation: Operation<A, B, C, D>,
+    ) -> SessionOpenResult<A, B, C, D> {
+        Session::open_with_operation(self, uuid, login, operation)
     }
 }
 

@@ -26,9 +26,12 @@ pub use self::context::Context;
 pub use self::error::{Error, ErrorKind, ErrorOrigin, Result};
 pub(crate) use self::error::{teec_check, teec_check_with_origin};
 pub use self::extension::*;
-pub use self::operation::Operation;
-pub use self::parameter::{Param, ParamNone, ParamTmpRef, ParamType, ParamTypes, ParamValue};
-pub use self::session::{ConnectionMethods, Session};
+pub use self::operation::{Operation, OperationError, OperationOutputs, OperationResult};
+pub use self::parameter::{
+    ParamNone, ParamTmpRefInout, ParamTmpRefInput, ParamTmpRefOutput, ParamType, ParamValueInout,
+    ParamValueInput, ParamValueOutput, Parameter, ReportedSize,
+};
+pub use self::session::{ConnectionMethods, Session, SessionOpenResult};
 pub use self::uuid::Uuid;
 // Re-export optee_teec_sys so developers don't have to add it to their cargo
 // dependencies.
