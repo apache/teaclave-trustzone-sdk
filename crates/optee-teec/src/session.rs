@@ -16,7 +16,11 @@
 // under the License.
 
 use super::context::InnerContext;
-use crate::{Context, Operation, Param, Result, Uuid, raw, teec_check_with_origin};
+use crate::operation::{
+    Operation, OperationError, OperationOutputs, OperationResult, decode, decode_error,
+    decode_success,
+};
+use crate::{Context, Error, Parameter, Result, Uuid, raw, teec_check_with_origin};
 use num_enum::{FromPrimitive, IntoPrimitive};
 use std::{
     ptr,
@@ -82,27 +86,30 @@ pub struct Session {
     _ctx: Arc<Mutex<InnerContext>>,
 }
 
+/// Result of opening a session with an operation.
+///
+/// On success contains the opened session and decoded operation outputs; on
+/// failure contains the error and best-effort error-time parameter outputs.
+pub type SessionOpenResult<A, B, C, D> =
+    core::result::Result<(Session, OperationOutputs<A, B, C, D>), OperationError<A, B, C, D>>;
+
 impl Session {
-    /// Opens a session with a context, UUID, login method and optional
-    /// operation.
-    ///
-    /// This is the single low-level entry point used by the
-    /// [`Context::open_session`] family; callers should use those methods
-    /// instead of constructing a session directly.
-    pub(crate) fn new<A: Param, B: Param, C: Param, D: Param>(
+    fn from_raw_session(context: &Context, raw_session: raw::TEEC_Session) -> Self {
+        Self {
+            raw: RawTeecSession::new(raw_session),
+            _ctx: context.inner_context(),
+        }
+    }
+
+    fn open_raw_session(
         context: &Context,
         uuid: Uuid,
         login: ConnectionMethods,
-        operation: Option<&mut Operation<A, B, C, D>>,
-    ) -> Result<Self> {
-        // SAFETY:
-        // raw_session is a C struct(TEEC_Session), which zero value is valid.
+        raw_operation: &mut raw::TEEC_Operation,
+    ) -> Result<raw::TEEC_Session> {
+        // SAFETY: raw_session is a C struct(TEEC_Session), which zero value is valid.
         let mut raw_session = unsafe { std::mem::zeroed() };
-        // define all parameters for raw::TEEC_OpenSession outside of the unsafe
-        // block to maximize Rust's safety checks and leverage the compiler's
-        // validation.
         let mut err_origin: u32 = 0;
-        let raw_operation = operation.map_or(ptr::null_mut(), |o| o.as_mut_raw_ptr());
         let inner_ctx = context.inner_context();
         let mut guard = match inner_ctx.lock() {
             Ok(guard) => guard,
@@ -113,7 +120,6 @@ impl Session {
         };
         let raw_ctx = &mut guard.0;
         let raw_uuid = uuid.as_raw_ptr();
-
         teec_check_with_origin(
             unsafe {
                 raw::TEEC_OpenSession(
@@ -128,30 +134,63 @@ impl Session {
             },
             err_origin,
         )?;
-        Ok(Self {
-            raw: RawTeecSession::new(raw_session),
-            _ctx: context.inner_context(),
-        })
+        Ok(raw_session)
     }
 
-    /// Invokes a command with an operation with this session.
-    pub fn invoke_command<A: Param, B: Param, C: Param, D: Param>(
+    /// Opens a session with a context, UUID, login method and operation,
+    /// returning the decoded outputs (or the error and best-effort error-time
+    /// outputs).
+    pub(crate) fn open_with_operation<A: Parameter, B: Parameter, C: Parameter, D: Parameter>(
+        context: &Context,
+        uuid: Uuid,
+        login: ConnectionMethods,
+        mut operation: Operation<A, B, C, D>,
+    ) -> SessionOpenResult<A, B, C, D> {
+        let mut raw_op = operation.build_raw();
+        match Self::open_raw_session(context, uuid, login, &mut raw_op) {
+            Ok(raw_session) => {
+                // Construct the owning session before decoding so a panic in
+                // `Parameter::from_raw` drops and closes it.
+                let session = Self::from_raw_session(context, raw_session);
+                let outputs = decode_success(&operation, &raw_op.params);
+                Ok((session, outputs))
+            }
+            Err(error) => Err(decode_error(&operation, &raw_op.params, error)),
+        }
+    }
+
+    /// Invokes `command_id` and returns the decoded outputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns the underlying TEE client error.
+    pub fn invoke<A: Parameter, B: Parameter, C: Parameter, D: Parameter>(
         &mut self,
-        command_id: u32,
-        operation: &mut Operation<A, B, C, D>,
-    ) -> Result<()> {
+        command_id: impl Into<u32>,
+        operation: Operation<A, B, C, D>,
+    ) -> Result<OperationOutputs<A, B, C, D>> {
+        self.invoke_with_error_outputs(command_id, operation)
+            .map_err(Error::from)
+    }
+
+    /// Invokes `command_id` and returns the decoded outputs, or on failure the
+    /// error with best-effort error-time parameter outputs attached.
+    pub fn invoke_with_error_outputs<A: Parameter, B: Parameter, C: Parameter, D: Parameter>(
+        &mut self,
+        command_id: impl Into<u32>,
+        mut operation: Operation<A, B, C, D>,
+    ) -> OperationResult<A, B, C, D> {
+        let command_id = command_id.into();
+        let raw_session = self.raw.get_mut();
+        let mut raw_op = operation.build_raw();
         let mut err_origin: u32 = 0;
-        teec_check_with_origin(
+        let result = teec_check_with_origin(
             unsafe {
-                raw::TEEC_InvokeCommand(
-                    self.raw.get_mut(),
-                    command_id,
-                    operation.as_mut_raw_ptr(),
-                    &mut err_origin,
-                )
+                raw::TEEC_InvokeCommand(raw_session, command_id, &mut raw_op, &mut err_origin)
             },
             err_origin,
-        )
+        );
+        decode(&operation, &raw_op.params, result)
     }
 }
 
@@ -165,8 +204,7 @@ impl Drop for Session {
 
 #[cfg(test)]
 mod tests {
-    use super::ConnectionMethods;
-    use super::raw;
+    use super::{ConnectionMethods, raw};
 
     /// Guarantee: every `ConnectionMethods` variant converts to the matching
     /// `TEEC_LOGIN_*` constant and the conversion round-trips through the
