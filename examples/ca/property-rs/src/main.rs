@@ -23,10 +23,10 @@ fn main() -> optee_teec::Result<()> {
     let uuid =
         Uuid::parse_str(UUID).map_err(|_| optee_teec::Error::from(ErrorKind::BadParameters))?;
     let mut session = ctx.open_session(uuid)?;
-    let mut operation = Operation::new(0, ParamNone, ParamNone, ParamNone, ParamNone);
+    let operation = Operation::new(ParamNone, ParamNone, ParamNone, ParamNone);
 
     // Nothing to send, just invoke the Test command
-    session.invoke_command(Command::Test as u32, &mut operation)?;
+    session.invoke(Command::Test, operation)?;
     println!("Success");
     Ok(())
 }

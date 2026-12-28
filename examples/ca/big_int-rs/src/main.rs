@@ -15,8 +15,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, Operation, ParamType, Session, Uuid};
-use optee_teec::{ParamNone, ParamTmpRef, ParamValue};
+use optee_teec::{Context, Operation, ParamTmpRefInput, Session, Uuid};
+use optee_teec::{ParamNone, ParamValueInput};
 use proto::big_int::{Command, UUID};
 
 fn big_int(session: &mut Session) -> optee_teec::Result<()> {
@@ -25,17 +25,23 @@ fn big_int(session: &mut Session) -> optee_teec::Result<()> {
     ];
     let number1: u32 = 2;
 
-    let p0 = ParamTmpRef::new_input(&number0);
-    let p1 = ParamValue::new(number1, 0, ParamType::ValueInput);
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
-
-    session.invoke_command(Command::Compare as u32, &mut operation)?;
-    session.invoke_command(Command::Convert as u32, &mut operation)?;
-    session.invoke_command(Command::Add as u32, &mut operation)?;
-    session.invoke_command(Command::Sub as u32, &mut operation)?;
-    session.invoke_command(Command::Multiply as u32, &mut operation)?;
-    session.invoke_command(Command::Divide as u32, &mut operation)?;
-    session.invoke_command(Command::Module as u32, &mut operation)?;
+    for command in [
+        Command::Compare,
+        Command::Convert,
+        Command::Add,
+        Command::Sub,
+        Command::Multiply,
+        Command::Divide,
+        Command::Module,
+    ] {
+        let operation = Operation::new(
+            ParamTmpRefInput::new(&number0),
+            ParamValueInput::new(number1, 0),
+            ParamNone,
+            ParamNone,
+        );
+        session.invoke(command, operation)?;
+    }
 
     Ok(())
 }

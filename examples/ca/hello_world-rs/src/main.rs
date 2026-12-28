@@ -15,21 +15,32 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, Operation, ParamType, Session, Uuid};
-use optee_teec::{ParamNone, ParamValue};
+use optee_teec::ParamNone;
+use optee_teec::{Context, Operation, ParamValueInout, Session, Uuid};
 use proto::hello_world::{Command, UUID};
 
 fn hello_world(session: &mut Session) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(29, 0, ParamType::ValueInout);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let initial_value = 29;
+    let operation = Operation::new(
+        ParamValueInout::new(initial_value, 0),
+        ParamNone,
+        ParamNone,
+        ParamNone,
+    );
 
-    println!("original value is {:?}", operation.parameters().0.a());
+    println!("original value is {:?}", initial_value);
 
-    session.invoke_command(Command::IncValue as u32, &mut operation)?;
-    println!("inc value is {:?}", operation.parameters().0.a());
+    let ((inc_value, inc_b), _, _, _) = session.invoke(Command::IncValue, operation)?;
+    println!("inc value is {:?}", inc_value);
 
-    session.invoke_command(Command::DecValue as u32, &mut operation)?;
-    println!("dec value is {:?}", operation.parameters().0.a());
+    let operation = Operation::new(
+        ParamValueInout::new(inc_value, inc_b),
+        ParamNone,
+        ParamNone,
+        ParamNone,
+    );
+    let ((dec_value, _), _, _, _) = session.invoke(Command::DecValue, operation)?;
+    println!("dec value is {:?}", dec_value);
     Ok(())
 }
 

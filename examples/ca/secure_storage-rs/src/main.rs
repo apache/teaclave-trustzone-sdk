@@ -15,7 +15,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamTmpRef, Session, Uuid};
+use optee_teec::{
+    Context, ErrorKind, Operation, ParamNone, ParamTmpRefInput, ParamTmpRefOutput, Session, Uuid,
+};
 use proto::secure_storage::{Command, UUID};
 use std::ffi::CString;
 
@@ -26,11 +28,11 @@ fn read_secure_object(
     obj_id: &[u8],
     obj_data: &mut [u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(obj_id);
-    let p1 = ParamTmpRef::new_output(obj_data);
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(obj_id);
+    let p1 = ParamTmpRefOutput::new(obj_data);
+    let operation = Operation::new(p0, p1, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Read as u32, &mut operation)?;
+    session.invoke(Command::Read, operation)?;
 
     println!("- Read back the object");
     Ok(())
@@ -41,21 +43,21 @@ fn write_secure_object(
     obj_id: &[u8],
     obj_data: &[u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(obj_id);
-    let p1 = ParamTmpRef::new_input(obj_data);
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(obj_id);
+    let p1 = ParamTmpRefInput::new(obj_data);
+    let operation = Operation::new(p0, p1, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Write as u32, &mut operation)?;
+    session.invoke(Command::Write, operation)?;
 
     println!("- Create and load object in the TA secure storage");
     Ok(())
 }
 
 fn delete_secure_object(session: &mut Session, obj_id: &[u8]) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(obj_id);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(obj_id);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Delete as u32, &mut operation)?;
+    session.invoke(Command::Delete, operation)?;
 
     println!("- Delete the object");
     Ok(())

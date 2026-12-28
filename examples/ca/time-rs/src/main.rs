@@ -20,9 +20,9 @@ use optee_teec::{Context, Operation, Session, Uuid};
 use proto::time::{Command, UUID};
 
 fn time(session: &mut Session) -> optee_teec::Result<()> {
-    let mut operation = Operation::new(0, ParamNone, ParamNone, ParamNone, ParamNone);
+    let operation = Operation::new(ParamNone, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Test as u32, &mut operation)?;
+    session.invoke(Command::Test, operation)?;
 
     Ok(())
 }

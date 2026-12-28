@@ -15,32 +15,34 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, Operation, ParamType, Session, Uuid};
-use optee_teec::{ErrorKind, ParamNone, ParamTmpRef, ParamValue};
+use optee_teec::{Context, Operation, ParamTmpRefInput, ParamTmpRefOutput, Session, Uuid};
+use optee_teec::{ErrorKind, ParamNone, ParamValueInput, ParamValueOutput};
 use proto::acipher::{Command, UUID};
 use std::{env, str};
 
 fn gen_key(session: &mut Session, key_size: u32) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(key_size, 0, ParamType::ValueInput);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let p0 = ParamValueInput::new(key_size, 0);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::GenKey as u32, &mut operation)?;
+    session.invoke(Command::GenKey, operation)?;
 
     Ok(())
 }
 
 fn enc_dec(session: &mut Session, plain_text: &[u8]) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(0, 0, ParamType::ValueOutput);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let p0 = ParamValueOutput::new();
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::GetSize as u32, &mut operation)?;
+    let ((size, _), _, _, _) = session.invoke(Command::GetSize, operation)?;
 
-    let mut cipher_text = vec![0u8; operation.parameters().0.a() as usize];
-    let p0 = ParamTmpRef::new_input(plain_text);
-    let p1 = ParamTmpRef::new_output(&mut cipher_text);
-    let mut operation2 = Operation::new(0, p0, p1, ParamNone, ParamNone);
+    let mut cipher_text = vec![0u8; size as usize];
+    {
+        let p0 = ParamTmpRefInput::new(plain_text);
+        let p1 = ParamTmpRefOutput::new(&mut cipher_text);
+        let operation2 = Operation::new(p0, p1, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Encrypt as u32, &mut operation2)?;
+        session.invoke(Command::Encrypt, operation2)?;
+    }
     let plain_text_str = str::from_utf8(plain_text).map_err(|e| {
         eprintln!("Failed to convert plain text to UTF-8: {}", e);
         ErrorKind::BadFormat
@@ -52,12 +54,14 @@ fn enc_dec(session: &mut Session, plain_text: &[u8]) -> optee_teec::Result<()> {
         cipher_text
     );
 
-    let p0 = ParamTmpRef::new_input(&cipher_text);
     let mut dec_res: Vec<u8> = vec![0u8; plain_text.len()];
-    let p1 = ParamTmpRef::new_output(&mut dec_res);
-    let mut operation2 = Operation::new(0, p0, p1, ParamNone, ParamNone);
+    {
+        let p0 = ParamTmpRefInput::new(&cipher_text);
+        let p1 = ParamTmpRefOutput::new(&mut dec_res);
+        let operation2 = Operation::new(p0, p1, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Decrypt as u32, &mut operation2)?;
+        session.invoke(Command::Decrypt, operation2)?;
+    }
     let dec_res_str = str::from_utf8(&dec_res).map_err(|e| {
         eprintln!("Failed to convert decrypted result to UTF-8: {}", e);
         ErrorKind::BadFormat

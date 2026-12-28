@@ -15,18 +15,20 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, Operation, ParamNone, ParamTmpRef, Session, Uuid};
+use optee_teec::{Context, Operation, ParamNone, ParamTmpRefOutput, Session, Uuid};
 use proto::random::{Command, UUID};
 
 fn random(session: &mut Session) -> optee_teec::Result<()> {
     let mut random_uuid = [0u8; 16];
 
-    let p0 = ParamTmpRef::new_output(&mut random_uuid);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    {
+        let p0 = ParamTmpRefOutput::new(&mut random_uuid);
+        let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    println!("Invoking TA to generate random UUID...");
-    session.invoke_command(Command::RandomGenerator as u32, &mut operation)?;
-    println!("Invoking done!");
+        println!("Invoking TA to generate random UUID...");
+        session.invoke(Command::RandomGenerator, operation)?;
+        println!("Invoking done!");
+    }
 
     let generate_uuid = Uuid::from_slice(&random_uuid)?;
 

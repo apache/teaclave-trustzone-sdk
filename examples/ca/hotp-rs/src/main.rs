@@ -16,7 +16,7 @@
 // under the License.
 
 use optee_teec::{
-    Context, ErrorKind, Operation, ParamNone, ParamTmpRef, ParamType, ParamValue, Session, Uuid,
+    Context, ErrorKind, Operation, ParamNone, ParamTmpRefInput, ParamValueOutput, Session, Uuid,
 };
 use proto::hotp::{Command, UUID};
 
@@ -32,21 +32,17 @@ fn register_shared_key(session: &mut Session) -> optee_teec::Result<()> {
         0x36, 0x37, 0x38, 0x39, 0x30,
     ];
 
-    let p0 = ParamTmpRef::new_input(&k);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(&k);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::RegisterSharedKey as u32, &mut operation)?;
+    session.invoke(Command::RegisterSharedKey, operation)?;
     Ok(())
 }
 
 fn get_hotp(session: &mut Session) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(0, 0, ParamType::ValueOutput);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
-
     for &expected_value in &RFC4226_TEST_VALUES {
-        session.invoke_command(Command::GetHOTP as u32, &mut operation)?;
-        let (p0, _, _, _) = operation.parameters();
-        let hotp_value = p0.a();
+        let operation = Operation::new(ParamValueOutput::new(), ParamNone, ParamNone, ParamNone);
+        let ((hotp_value, _), _, _, _) = session.invoke(Command::GetHOTP, operation)?;
 
         println!("Get HOTP: {}", hotp_value);
 

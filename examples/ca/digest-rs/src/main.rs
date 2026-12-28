@@ -17,28 +17,29 @@
 
 use optee_teec::ErrorKind;
 use optee_teec::{
-    Context, Operation, ParamNone, ParamTmpRef, ParamType, ParamValue, Session, Uuid,
+    Context, Operation, ParamNone, ParamTmpRefInput, ParamTmpRefOutput, ParamValueOutput, Session,
+    Uuid,
 };
 use proto::digest::{Command, UUID};
 use std::env;
 
 fn update(session: &mut Session, src: &[u8]) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(src);
-    let mut operation = Operation::new(0, p0, ParamNone, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(src);
+    let operation = Operation::new(p0, ParamNone, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Update as u32, &mut operation)?;
+    session.invoke(Command::Update, operation)?;
     Ok(())
 }
 
 fn do_final(session: &mut Session, src: &[u8], res: &mut [u8]) -> optee_teec::Result<usize> {
-    let p0 = ParamTmpRef::new_input(src);
-    let p1 = ParamTmpRef::new_output(res);
-    let p2 = ParamValue::new(0, 0, ParamType::ValueOutput);
-    let mut operation = Operation::new(0, p0, p1, p2, ParamNone);
+    let p0 = ParamTmpRefInput::new(src);
+    let p1 = ParamTmpRefOutput::new(res);
+    let p2 = ParamValueOutput::new();
+    let operation = Operation::new(p0, p1, p2, ParamNone);
 
-    session.invoke_command(Command::DoFinal as u32, &mut operation)?;
+    let (_, _, (size, _), _) = session.invoke(Command::DoFinal, operation)?;
 
-    Ok(operation.parameters().2.a() as usize)
+    Ok(size as usize)
 }
 
 fn main() -> optee_teec::Result<()> {

@@ -15,7 +15,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-use optee_teec::{Context, ErrorKind, Operation, ParamNone, ParamTmpRef, Uuid};
+use optee_teec::{
+    Context, ErrorKind, Operation, ParamNone, ParamTmpRefInput, ParamTmpRefOutput, Uuid,
+};
 
 type Result<T> = optee_teec::Result<T>;
 
@@ -53,21 +55,22 @@ impl EnclaveClient {
         &mut self,
         input: &proto::message_passing_interface::EnclaveInput,
     ) -> Result<proto::message_passing_interface::EnclaveOutput> {
-        let command_id = input.command as u32;
-        let mut serialized_input = serde_json::to_vec(input).map_err(|e| {
+        let serialized_input = serde_json::to_vec(input).map_err(|e| {
             eprintln!("Failed to serialize input: {}", e);
             ErrorKind::BadParameters
         })?;
 
-        let p0 = ParamTmpRef::new_input(serialized_input.as_mut_slice());
-        let p1 = ParamTmpRef::new_output(&mut self.buffer);
-
-        let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
-
         let uuid = Uuid::parse_str(&self.uuid)?;
         let mut session = self.context.open_session(uuid)?;
-        session.invoke_command(command_id, &mut operation)?;
-        let len = operation.parameters().1.updated_size();
+
+        let len = {
+            let p0 = ParamTmpRefInput::new(serialized_input.as_slice());
+            let p1 = ParamTmpRefOutput::new(&mut self.buffer);
+
+            let operation = Operation::new(p0, p1, ParamNone, ParamNone);
+            let (_, len, _, _) = session.invoke(input.command, operation)?;
+            len
+        };
 
         let output: proto::message_passing_interface::EnclaveOutput =
             serde_json::from_slice(&self.buffer[0..len]).map_err(|e| {

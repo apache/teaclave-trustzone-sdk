@@ -20,8 +20,8 @@ use optee_teec::{Context, Operation, Session, Uuid};
 use proto::tls_client::{Command, UUID};
 
 fn tls_client(session: &mut Session) -> optee_teec::Result<()> {
-    let mut operation = Operation::new(0, ParamNone, ParamNone, ParamNone, ParamNone);
-    session.invoke_command(Command::Start as u32, &mut operation)?;
+    let operation = Operation::new(ParamNone, ParamNone, ParamNone, ParamNone);
+    session.invoke(Command::Start, operation)?;
     Ok(())
 }
 

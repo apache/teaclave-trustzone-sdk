@@ -16,7 +16,8 @@
 // under the License.
 
 use optee_teec::{
-    Context, Operation, ParamNone, ParamTmpRef, ParamType, ParamValue, Session, Uuid,
+    Context, Operation, ParamNone, ParamTmpRefInput, ParamTmpRefOutput, ParamValueInput, Session,
+    Uuid,
 };
 use proto::authentication::{Command, Mode, AAD_LEN, BUFFER_SIZE, KEY_SIZE, TAG_LEN, UUID};
 
@@ -27,22 +28,22 @@ fn prepare(
     key: &[u8],
     aad: &[u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamValue::new(mode as u32, 0, ParamType::ValueInput);
-    let p1 = ParamTmpRef::new_input(nonce);
-    let p2 = ParamTmpRef::new_input(key);
-    let p3 = ParamTmpRef::new_input(aad);
-    let mut operation = Operation::new(0, p0, p1, p2, p3);
+    let p0 = ParamValueInput::new(mode as u32, 0);
+    let p1 = ParamTmpRefInput::new(nonce);
+    let p2 = ParamTmpRefInput::new(key);
+    let p3 = ParamTmpRefInput::new(aad);
+    let operation = Operation::new(p0, p1, p2, p3);
 
-    session.invoke_command(Command::Prepare as u32, &mut operation)?;
+    session.invoke(Command::Prepare, operation)?;
     Ok(())
 }
 
 fn update(session: &mut Session, src: &[u8], res: &mut [u8]) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(src);
-    let p1 = ParamTmpRef::new_output(res);
-    let mut operation = Operation::new(0, p0, p1, ParamNone, ParamNone);
+    let p0 = ParamTmpRefInput::new(src);
+    let p1 = ParamTmpRefOutput::new(res);
+    let operation = Operation::new(p0, p1, ParamNone, ParamNone);
 
-    session.invoke_command(Command::Update as u32, &mut operation)?;
+    session.invoke(Command::Update, operation)?;
 
     Ok(())
 }
@@ -53,12 +54,12 @@ fn encrypt_final(
     res: &mut [u8],
     tag: &mut [u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(src);
-    let p1 = ParamTmpRef::new_output(res);
-    let p2 = ParamTmpRef::new_output(tag);
-    let mut operation = Operation::new(0, p0, p1, p2, ParamNone);
+    let p0 = ParamTmpRefInput::new(src);
+    let p1 = ParamTmpRefOutput::new(res);
+    let p2 = ParamTmpRefOutput::new(tag);
+    let operation = Operation::new(p0, p1, p2, ParamNone);
 
-    session.invoke_command(Command::EncFinal as u32, &mut operation)?;
+    session.invoke(Command::EncFinal, operation)?;
     Ok(())
 }
 
@@ -68,12 +69,12 @@ fn decrypt_final(
     res: &mut [u8],
     tag: &[u8],
 ) -> optee_teec::Result<()> {
-    let p0 = ParamTmpRef::new_input(src);
-    let p1 = ParamTmpRef::new_output(res);
-    let p2 = ParamTmpRef::new_input(tag);
-    let mut operation = Operation::new(0, p0, p1, p2, ParamNone);
+    let p0 = ParamTmpRefInput::new(src);
+    let p1 = ParamTmpRefOutput::new(res);
+    let p2 = ParamTmpRefInput::new(tag);
+    let operation = Operation::new(p0, p1, p2, ParamNone);
 
-    session.invoke_command(Command::DecFinal as u32, &mut operation)?;
+    session.invoke(Command::DecFinal, operation)?;
     Ok(())
 }
 
