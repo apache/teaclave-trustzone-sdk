@@ -19,6 +19,8 @@ mod build;
 mod cli;
 mod elf_uuid;
 mod plan;
+#[cfg(test)]
+mod test_support;
 
 use clap::Parser;
 use std::env;

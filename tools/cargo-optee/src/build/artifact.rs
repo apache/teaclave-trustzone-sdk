@@ -85,10 +85,7 @@ mod tests {
 
     fn fake_objcopy(dir: &Path) -> String {
         let script = dir.join("tool-objcopy");
-        std::fs::write(&script, "#!/bin/sh\ncp \"$2\" \"$3\"\n").unwrap();
-        let mut permissions = std::fs::metadata(&script).unwrap().permissions();
-        permissions.set_mode(0o755);
-        std::fs::set_permissions(&script, permissions).unwrap();
+        crate::test_support::write_script(&script, "#!/bin/sh\ncp \"$2\" \"$3\"\n");
         format!("{}/tool-", dir.display())
     }
 
